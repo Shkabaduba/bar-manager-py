@@ -8,7 +8,7 @@ from django.forms import BaseInlineFormSet, inlineformset_factory
 from bar.models import (
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -24,9 +24,9 @@ def _clean_required_text(raw_text: str, field_label: str) -> str:
     return cleaned
 
 
-class BartenderCreationForm(UserCreationForm):
+class StaffCreationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
-        model = Bartender
+        model = Staff
         fields = UserCreationForm.Meta.fields + (
             "staff_id",
             "first_name",
@@ -37,22 +37,22 @@ class BartenderCreationForm(UserCreationForm):
         return validate_staff_id(self.cleaned_data["staff_id"])
 
 
-class StaffCreateForm(BartenderCreationForm):
-    class Meta(BartenderCreationForm.Meta):
-        fields = BartenderCreationForm.Meta.fields + ("role",)
+class StaffCreateForm(StaffCreationForm):
+    class Meta(StaffCreationForm.Meta):
+        fields = StaffCreationForm.Meta.fields + ("role",)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["role"].required = False
-        self.fields["role"].initial = Bartender.Role.BARTENDER
+        self.fields["role"].initial = Staff.Role.BARTENDER
 
     def clean_role(self):
-        return self.cleaned_data.get("role") or Bartender.Role.BARTENDER
+        return self.cleaned_data.get("role") or Staff.Role.BARTENDER
 
 
-class BartenderStaffUpdateForm(forms.ModelForm):
+class StaffUpdateForm(forms.ModelForm):
     class Meta:
-        model = Bartender
+        model = Staff
         fields = ["staff_id", "role"]
 
     def clean_staff_id(self):
@@ -78,7 +78,7 @@ class BaseNameSearchForm(forms.Form):
         self.fields["name"].widget.attrs["placeholder"] = self.placeholder
 
 
-class BartenderSearchForm(forms.Form):
+class StaffSearchForm(forms.Form):
     username = forms.CharField(
         max_length=255,
         required=False,
@@ -308,7 +308,7 @@ class StockMovementFilterForm(forms.Form):
 class AuditLogFilterForm(forms.Form):
     action = forms.CharField(max_length=64, required=False)
     actor = forms.ModelChoiceField(
-        queryset=Bartender.objects.order_by("username"),
+        queryset=Staff.objects.order_by("username"),
         required=False,
         empty_label="All users",
     )

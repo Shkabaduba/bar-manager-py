@@ -18,7 +18,7 @@ from bar.models import (
     AuditLog,
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -35,17 +35,17 @@ from bar.services.orders import (
 class HtmxPartialsAndInteractiveTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="htmx_manager",
             password="test_password123",
             staff_id="HTMX_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="htmx_bartender",
             password="test_password123",
             staff_id="HTMX_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         self.supplier = BarSupplier.objects.create(
             name="HTMX Spirits",
@@ -108,7 +108,7 @@ class HtmxPartialsAndInteractiveTests(TestCase):
             ("bar:supplier-list", "supplier-list-region"),
             ("bar:ingredient-list", "ingredient-list-region"),
             ("bar:drink-list", "drink-list-region"),
-            ("bar:bartender-list", "bartender-list-region"),
+            ("bar:staff-list", "staff-list-region"),
             ("bar:order-list", "order-list-region"),
             ("bar:stock-movement-list", "stock-movement-list-region"),
             ("bar:audit-list", "audit-log-list-region"),
@@ -461,17 +461,17 @@ class HtmxPartialsAndInteractiveTests(TestCase):
 class CyberBentoShellAndAssetsTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="bento_manager",
             password="test_password123",
             staff_id="BNT_MGR01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="bento_bar",
             password="test_password123",
             staff_id="BNT_BAR01",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
 
     def tearDown(self):
@@ -609,11 +609,11 @@ class CyberBentoShellAndAssetsTests(TestCase):
             )
 
     def test_all_cyber_bento_pages_and_svg_chart_render(self):
-        owner = Bartender.objects.create_user(
+        owner = Staff.objects.create_user(
             username="bento_owner",
             password="test_password123",
             staff_id="BNT_OWN01",
-            role=Bartender.Role.OWNER,
+            role=Staff.Role.OWNER,
         )
         supplier = BarSupplier.objects.create(
             name="Bento Wines",
@@ -670,7 +670,7 @@ class CyberBentoShellAndAssetsTests(TestCase):
             reverse("bar:category-create"),
             reverse("bar:supplier-create"),
             reverse("bar:ingredient-create"),
-            reverse("bar:bartender-create"),
+            reverse("bar:staff-create"),
             reverse("bar:order-create"),
             reverse("bar:stock-in"),
             reverse("bar:stock-writeoff"),
@@ -681,7 +681,7 @@ class CyberBentoShellAndAssetsTests(TestCase):
             reverse("bar:supplier-delete", args=[supplier.pk]),
             reverse("bar:ingredient-delete", args=[ingredient.pk]),
             reverse("bar:drink-delete", args=[drink.pk]),
-            reverse("bar:bartender-delete", args=[self.bartender.pk]),
+            reverse("bar:staff-delete", args=[self.bartender.pk]),
         )
         for target_url in page_urls:
             resp = self.client.get(target_url)
@@ -702,7 +702,7 @@ class CyberBentoShellAndAssetsTests(TestCase):
         self.client.force_login(self.manager)
         with CaptureQueriesContext(connection) as query_ctx:
             detail_resp = self.client.get(
-                reverse("bar:bartender-detail", args=[self.bartender.pk])
+                reverse("bar:staff-detail", args=[self.bartender.pk])
             )
         self.assertEqual(detail_resp.status_code, 200)
         detail_html = detail_resp.content.decode("utf-8")
@@ -713,7 +713,7 @@ class CyberBentoShellAndAssetsTests(TestCase):
             for query in query_ctx.captured_queries
             if 'FROM "bar_order"' in query["sql"]
             and "COUNT(" in query["sql"]
-            and '"bar_bartender"' not in query["sql"]
+            and '"bar_staff"' not in query["sql"]
         ]
         self.assertEqual(extra_count_queries, [])
 
@@ -820,17 +820,17 @@ class CyberBentoShellAndAssetsTests(TestCase):
 class LocalizationTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="i18n_manager",
             password="test_password123",
             staff_id="I18N_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="i18n_bartender",
             password="test_password123",
             staff_id="I18N_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
 
     def tearDown(self):

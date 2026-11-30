@@ -13,7 +13,7 @@ from bar.models import (
     AuditLog,
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -54,7 +54,7 @@ class PrivateViewTests(TestCase):
             username="test_username",
             password="test_password123",
             staff_id="Acf",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
         self.client.force_login(self.user)
 
@@ -149,7 +149,7 @@ class PrivateViewTests(TestCase):
         urls = [
             reverse("bar:category-list"),
             reverse("bar:drink-list"),
-            reverse("bar:bartender-list"),
+            reverse("bar:staff-list"),
         ]
         for target_url in urls:
             response = self.client.get(target_url)
@@ -176,10 +176,10 @@ class PrivateViewTests(TestCase):
             staff_id="STAFF_999",
         )
         response = self.client.get(
-            reverse("bar:bartender-list"), {"username": "john"}
+            reverse("bar:staff-list"), {"username": "john"}
         )
-        self.assertIn(bartender2, response.context["bartender_list"])
-        self.assertNotIn(self.user, response.context["bartender_list"])
+        self.assertIn(bartender2, response.context["staff_list"])
+        self.assertNotIn(self.user, response.context["staff_list"])
 
     def test_toggle_assign_order(self):
         order = Order.objects.create(table_number=5)
@@ -319,11 +319,11 @@ class PrivateViewTests(TestCase):
 class InventoryServiceTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="inv_manager",
             password="test_password123",
             staff_id="INV_MGR01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
         self.supplier = BarSupplier.objects.create(
             name="Inventory Supplier",
@@ -562,23 +562,23 @@ class InventoryServiceTests(TestCase):
 class OrderServiceTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="ord_manager",
             password="test_password123",
             staff_id="ORD_MGR01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender_one = Bartender.objects.create_user(
+        self.bartender_one = Staff.objects.create_user(
             username="ord_bartender1",
             password="test_password123",
             staff_id="ORD_BAR01",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
-        self.bartender_two = Bartender.objects.create_user(
+        self.bartender_two = Staff.objects.create_user(
             username="ord_bartender2",
             password="test_password123",
             staff_id="ORD_BAR02",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         self.supplier = BarSupplier.objects.create(
             name="Order Supplier",
@@ -913,29 +913,29 @@ class OrderServiceTests(TestCase):
 class ModularViewsAndEndpointsTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.owner = Bartender.objects.create_user(
+        self.owner = Staff.objects.create_user(
             username="view_owner",
             password="test_password123",
             staff_id="VIEW_OWN1",
-            role=Bartender.Role.OWNER,
+            role=Staff.Role.OWNER,
         )
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="view_manager",
             password="test_password123",
             staff_id="VIEW_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender_one = Bartender.objects.create_user(
+        self.bartender_one = Staff.objects.create_user(
             username="view_bar1",
             password="test_password123",
             staff_id="VIEW_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
-        self.bartender_two = Bartender.objects.create_user(
+        self.bartender_two = Staff.objects.create_user(
             username="view_bar2",
             password="test_password123",
             staff_id="VIEW_BAR2",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         self.supplier = BarSupplier.objects.create(
             name="View Spirits Supply",
@@ -1297,7 +1297,7 @@ class ModularViewsAndEndpointsTests(TestCase):
         self.assertEqual(len(audit_resp.context["audit_logs"]), 1)
 
         staff_detail = self.client.get(
-            reverse("bar:bartender-detail", args=[self.bartender_one.pk])
+            reverse("bar:staff-detail", args=[self.bartender_one.pk])
         )
         self.assertEqual(staff_detail.status_code, 200)
         staff_obj = staff_detail.context["object"]

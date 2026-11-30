@@ -5,19 +5,19 @@ from django.core.management.base import BaseCommand
 from bar.models import (
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
 )
-from bar.permissions import sync_bartender_group
+from bar.permissions import sync_staff_group
 from bar.services.inventory import record_stock_in
 
 DEMO_USERS = (
     {
         "username": "owner",
         "staff_id": "OWNER_DEMO",
-        "role": Bartender.Role.OWNER,
+        "role": Staff.Role.OWNER,
         "first_name": "Elena",
         "last_name": "Vlasenko",
         "is_staff": True,
@@ -26,7 +26,7 @@ DEMO_USERS = (
     {
         "username": "manager",
         "staff_id": "MANAGER_01",
-        "role": Bartender.Role.MANAGER,
+        "role": Staff.Role.MANAGER,
         "first_name": "Maksym",
         "last_name": "Koval",
         "is_staff": True,
@@ -35,7 +35,7 @@ DEMO_USERS = (
     {
         "username": "user",
         "staff_id": "BARTENDER_01",
-        "role": Bartender.Role.BARTENDER,
+        "role": Staff.Role.BARTENDER,
         "first_name": "Taras",
         "last_name": "Melnyk",
         "is_staff": False,
@@ -187,9 +187,9 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
-        users_by_name: dict[str, Bartender] = {}
+        users_by_name: dict[str, Staff] = {}
         for spec in DEMO_USERS:
-            bartender, created = Bartender.objects.get_or_create(
+            staff_member, created = Staff.objects.get_or_create(
                 username=spec["username"],
                 defaults={
                     "staff_id": spec["staff_id"],
@@ -200,10 +200,10 @@ class Command(BaseCommand):
                 },
             )
             if created:
-                bartender.set_password(spec["password"])
-                bartender.save(update_fields=["password"])
-            sync_bartender_group(bartender)
-            users_by_name[spec["username"]] = bartender
+                staff_member.set_password(spec["password"])
+                staff_member.save(update_fields=["password"])
+            sync_staff_group(staff_member)
+            users_by_name[spec["username"]] = staff_member
 
         owner = users_by_name["owner"]
 

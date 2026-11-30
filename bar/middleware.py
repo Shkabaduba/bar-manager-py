@@ -77,7 +77,7 @@ def _record_login_blocked(
     try:
         AuditLog.objects.create(
             action="LOGIN_BLOCKED",
-            target_model="Bartender",
+            target_model="Staff",
             metadata={
                 "path": path,
                 "attempt_count": attempt_count,

@@ -109,7 +109,7 @@ class DrinksCategory(models.Model):
         return f"{self.name} ({status})"
 
 
-class Bartender(AbstractUser):
+class Staff(AbstractUser):
     class Role(models.TextChoices):
         OWNER = "OWNER", "Owner / Admin"
         MANAGER = "MANAGER", "Bar Manager"
@@ -130,8 +130,8 @@ class Bartender(AbstractUser):
     REQUIRED_FIELDS = ["email", "staff_id"]
 
     class Meta:
-        verbose_name = "bartender"
-        verbose_name_plural = "bartenders"
+        verbose_name = "staff member"
+        verbose_name_plural = "staff members"
         ordering = ["username"]
 
     @property
@@ -166,7 +166,7 @@ class Bartender(AbstractUser):
         return f"{self.username} ({self.first_name} {self.last_name})"
 
     def get_absolute_url(self):
-        return reverse("bar:bartender-detail", kwargs={"pk": self.pk})
+        return reverse("bar:staff-detail", kwargs={"pk": self.pk})
 
     def save(self, *args, **kwargs):
         if self.is_superuser:

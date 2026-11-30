@@ -9,7 +9,7 @@ from django.test import TransactionTestCase
 from bar.models import (
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -30,23 +30,23 @@ from bar.services.orders import (
 class OrderConcurrencyTests(TransactionTestCase):
     def setUp(self):
         cache.clear()
-        self.bartender_one = Bartender.objects.create_user(
+        self.bartender_one = Staff.objects.create_user(
             username="conc_bar1",
             password="test_password123",
             staff_id="CONC_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
-        self.bartender_two = Bartender.objects.create_user(
+        self.bartender_two = Staff.objects.create_user(
             username="conc_bar2",
             password="test_password123",
             staff_id="CONC_BAR2",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="conc_mgr",
             password="test_password123",
             staff_id="CONC_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
         self.supplier = BarSupplier.objects.create(
             name="Concurrency Supplier",
@@ -158,7 +158,7 @@ class OrderConcurrencyTests(TransactionTestCase):
         def pay_worker(
             worker_index: int,
             target_order_id: int,
-            actor: Bartender,
+            actor: Staff,
         ):
             try:
                 barrier.wait(timeout=5)
@@ -222,7 +222,7 @@ class OrderConcurrencyTests(TransactionTestCase):
         failures: list[Exception] = []
         result_lock = threading.Lock()
 
-        def assign_worker(worker_index: int, actor: Bartender):
+        def assign_worker(worker_index: int, actor: Staff):
             try:
                 barrier.wait(timeout=5)
                 for attempt in range(3):

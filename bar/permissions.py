@@ -9,20 +9,20 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils.translation import gettext_lazy as _
 
-from bar.models import Bartender
+from bar.models import Staff
 
-OWNER_ROLES = (Bartender.Role.OWNER,)
-MANAGER_ROLES = (Bartender.Role.OWNER, Bartender.Role.MANAGER)
+OWNER_ROLES = (Staff.Role.OWNER,)
+MANAGER_ROLES = (Staff.Role.OWNER, Staff.Role.MANAGER)
 ALL_ROLES = (
-    Bartender.Role.OWNER,
-    Bartender.Role.MANAGER,
-    Bartender.Role.BARTENDER,
+    Staff.Role.OWNER,
+    Staff.Role.MANAGER,
+    Staff.Role.BARTENDER,
 )
 
 ROLE_GROUP_NAMES = {
-    Bartender.Role.OWNER: "Owners",
-    Bartender.Role.MANAGER: "Managers",
-    Bartender.Role.BARTENDER: "Bartenders",
+    Staff.Role.OWNER: "Owners",
+    Staff.Role.MANAGER: "Managers",
+    Staff.Role.BARTENDER: "Bartenders",
 }
 
 DEFAULT_DENIED_MESSAGE = _(
@@ -103,33 +103,33 @@ def role_required(*allowed_roles, message: str | None = None):
     return decorator
 
 
-def sync_bartender_group(bartender: Bartender) -> Group:
+def sync_staff_group(staff: Staff) -> Group:
     """Ensure bartender belongs only to the Django Group matching its role."""
-    group_name = ROLE_GROUP_NAMES.get(bartender.role, "Bartenders")
+    group_name = ROLE_GROUP_NAMES.get(staff.role, "Bartenders")
     target_group, _ = Group.objects.get_or_create(name=group_name)
     other_group_names = [
         name for name in ROLE_GROUP_NAMES.values() if name != group_name
     ]
-    bartender.groups.remove(
+    staff.groups.remove(
         *Group.objects.filter(name__in=other_group_names)
     )
-    bartender.groups.add(target_group)
+    staff.groups.add(target_group)
     return target_group
 
 
 def count_active_owners(exclude_pk: int | None = None) -> int:
     """Count active owners or superusers, optionally excluding one user."""
-    queryset = Bartender.objects.filter(is_active=True).filter(
-        Q(role=Bartender.Role.OWNER) | Q(is_superuser=True)
+    queryset = Staff.objects.filter(is_active=True).filter(
+        Q(role=Staff.Role.OWNER) | Q(is_superuser=True)
     )
     if exclude_pk is not None:
         queryset = queryset.exclude(pk=exclude_pk)
     return queryset.count()
 
 
-def validate_can_delete_bartender(
-    actor: Bartender,
-    target: Bartender,
+def validate_can_delete_staff(
+    actor: Staff,
+    target: Staff,
 ) -> None:
     """Prevent self-deletion and deletion of the last active owner."""
     if actor.pk == target.pk:
@@ -141,8 +141,8 @@ def validate_can_delete_bartender(
 
 
 def validate_can_change_role(
-    actor: Bartender,
-    target: Bartender,
+    actor: Staff,
+    target: Staff,
     new_role: str,
 ) -> None:
     """Prevent self-role-change and demoting the last active owner."""
@@ -150,7 +150,7 @@ def validate_can_change_role(
         raise StaffActionNotAllowedError("You cannot change your own role.")
     if (
         target.is_owner
-        and new_role != Bartender.Role.OWNER
+        and new_role != Staff.Role.OWNER
         and not target.is_superuser
         and count_active_owners(exclude_pk=target.pk) == 0
     ):

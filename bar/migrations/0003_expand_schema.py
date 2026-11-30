@@ -86,7 +86,7 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddField(
-            model_name="bartender",
+            model_name="staff",
             name="role",
             field=models.CharField(
                 choices=[
@@ -100,7 +100,7 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AlterField(
-            model_name="bartender",
+            model_name="staff",
             name="staff_id",
             field=models.CharField(
                 max_length=255,

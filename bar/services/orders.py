@@ -8,7 +8,7 @@ from bar.middleware import parse_ip_address
 from bar.models import (
     AuditLog,
     BarIngredient,
-    Bartender,
+    Staff,
     Drink,
     Order,
     OrderItem,
@@ -101,7 +101,7 @@ def _upsert_or_delete_order_item(
 
 def _validate_item_mutation_permissions(
     order: Order,
-    actor: Bartender | None,
+    actor: Staff | None,
 ) -> None:
     if (
         actor is not None
@@ -116,7 +116,7 @@ def _validate_item_mutation_permissions(
 def create_order(
     *,
     table_number: int,
-    bartender: Bartender | None = None,
+    bartender: Staff | None = None,
 ) -> Order:
     """Create a new OPEN or IN_PROGRESS order atomically."""
     if (
@@ -146,7 +146,7 @@ def set_order_item(
     order_id: int,
     drink_id: int,
     quantity: int,
-    actor: Bartender | None = None,
+    actor: Staff | None = None,
     expected_version: int | None = None,
 ) -> OrderItem | None:
     """Set exact quantity for a drink in an order, or delete if 0."""
@@ -171,7 +171,7 @@ def add_order_item(
     order_id: int,
     drink_id: int,
     delta: int = 1,
-    actor: Bartender | None = None,
+    actor: Staff | None = None,
     expected_version: int | None = None,
 ) -> OrderItem | None:
     """Adjust drink quantity in an order by delta (delete when <= 0)."""
@@ -204,7 +204,7 @@ def remove_order_item(
     *,
     order_id: int,
     drink_id: int,
-    actor: Bartender | None = None,
+    actor: Staff | None = None,
     expected_version: int | None = None,
 ) -> bool:
     """Remove a drink line from an order and bump version if removed."""
@@ -229,7 +229,7 @@ def remove_order_item(
 def toggle_assign_order(
     *,
     order_id: int,
-    actor: Bartender,
+    actor: Staff,
     expected_version: int | None = None,
 ) -> tuple[Order, str]:
     """Claim or release an unassigned/self-assigned order atomically."""
@@ -258,7 +258,7 @@ def toggle_assign_order(
 def cancel_order(
     *,
     order_id: int,
-    actor: Bartender,
+    actor: Staff,
     reason: str = "",
     expected_version: int | None = None,
     ip_address: str | None = None,
@@ -301,7 +301,7 @@ def cancel_order(
 
 def _validate_pay_permissions(
     order: Order,
-    actor: Bartender,
+    actor: Staff,
     force_override: bool,
     override_reason: str,
 ) -> str:
@@ -400,7 +400,7 @@ def _deduct_ingredients_and_create_movements(
     required_map: dict[int, Decimal],
     locked_map: dict[int, BarIngredient],
     order: Order,
-    actor: Bartender,
+    actor: Staff,
     clean_reason: str,
 ) -> None:
     updated_ingredients: list[BarIngredient] = []
@@ -441,7 +441,7 @@ def _deduct_ingredients_and_create_movements(
 def close_and_pay_order(
     *,
     order_id: int,
-    actor: Bartender,
+    actor: Staff,
     force_override: bool = False,
     override_reason: str = "",
     expected_version: int | None = None,

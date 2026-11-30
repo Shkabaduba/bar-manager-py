@@ -14,14 +14,14 @@ from bar.models import (
     AuditLog,
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Order,
 )
 from bar.permissions import (
     StaffActionNotAllowedError,
     role_required,
     validate_can_change_role,
-    validate_can_delete_bartender,
+    validate_can_delete_staff,
 )
 
 
@@ -29,7 +29,7 @@ class PublicViewTests(TestCase):
     def test_login_required(self):
         urls = [
             reverse("bar:index"),
-            reverse("bar:bartender-list"),
+            reverse("bar:staff-list"),
             reverse("bar:drink-list"),
             reverse("bar:category-list"),
             reverse("bar:order-list"),
@@ -230,11 +230,11 @@ class SecurityMiddlewareTests(TestCase):
         )
 
         cache.clear()
-        login_user = Bartender.objects.create_user(
+        login_user = Staff.objects.create_user(
             username="rl_reset_user",
             password="test_password123",
             staff_id="RL_RST1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         with override_settings(
             RATE_LIMIT_LOGIN_MAX=2,
@@ -276,23 +276,23 @@ class SecurityMiddlewareTests(TestCase):
 class RBACPermissionsTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.owner = Bartender.objects.create_user(
+        self.owner = Staff.objects.create_user(
             username="rbac_owner",
             password="test_password123",
             staff_id="RBAC_OWN1",
-            role=Bartender.Role.OWNER,
+            role=Staff.Role.OWNER,
         )
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="rbac_manager",
             password="test_password123",
             staff_id="RBAC_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="rbac_bartender",
             password="test_password123",
             staff_id="RBAC_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
 
     def tearDown(self):
@@ -308,7 +308,7 @@ class RBACPermissionsTests(TestCase):
             reverse("bar:category-list"),
             reverse("bar:supplier-list"),
             reverse("bar:ingredient-list"),
-            reverse("bar:bartender-list"),
+            reverse("bar:staff-list"),
             reverse("bar:order-list"),
         ]
         for target_url in allowed_list_urls:
@@ -325,9 +325,9 @@ class RBACPermissionsTests(TestCase):
             reverse("bar:category-create"),
             reverse("bar:supplier-create"),
             reverse("bar:ingredient-create"),
-            reverse("bar:bartender-create"),
-            reverse("bar:bartender-update", args=[self.bartender.pk]),
-            reverse("bar:bartender-delete", args=[self.bartender.pk]),
+            reverse("bar:staff-create"),
+            reverse("bar:staff-update", args=[self.bartender.pk]),
+            reverse("bar:staff-delete", args=[self.bartender.pk]),
         ]
         for target_url in forbidden_urls:
             response = self.client.get(target_url)
@@ -347,9 +347,9 @@ class RBACPermissionsTests(TestCase):
             self.assertEqual(response.status_code, 200)
 
         staff_urls = [
-            reverse("bar:bartender-create"),
-            reverse("bar:bartender-update", args=[self.bartender.pk]),
-            reverse("bar:bartender-delete", args=[self.bartender.pk]),
+            reverse("bar:staff-create"),
+            reverse("bar:staff-update", args=[self.bartender.pk]),
+            reverse("bar:staff-delete", args=[self.bartender.pk]),
         ]
         for target_url in staff_urls:
             response = self.client.get(target_url)
@@ -358,7 +358,7 @@ class RBACPermissionsTests(TestCase):
     def test_owner_staff_crud_syncs_groups_and_writes_audit_log(self):
         self.client.force_login(self.owner)
         create_response = self.client.post(
-            reverse("bar:bartender-create"),
+            reverse("bar:staff-create"),
             data={
                 "username": "new_staff_member",
                 "staff_id": "NEW_STAF1",
@@ -370,8 +370,8 @@ class RBACPermissionsTests(TestCase):
         )
         self.assertEqual(create_response.status_code, 302)
 
-        created_user = Bartender.objects.get(username="new_staff_member")
-        self.assertEqual(created_user.role, Bartender.Role.BARTENDER)
+        created_user = Staff.objects.get(username="new_staff_member")
+        self.assertEqual(created_user.role, Staff.Role.BARTENDER)
         self.assertTrue(
             created_user.groups.filter(name="Bartenders").exists()
         )
@@ -383,16 +383,16 @@ class RBACPermissionsTests(TestCase):
         )
 
         update_response = self.client.post(
-            reverse("bar:bartender-update", args=[created_user.pk]),
+            reverse("bar:staff-update", args=[created_user.pk]),
             data={
                 "staff_id": "NEW_STAF1",
-                "role": Bartender.Role.MANAGER,
+                "role": Staff.Role.MANAGER,
             },
         )
         self.assertEqual(update_response.status_code, 302)
 
         created_user.refresh_from_db()
-        self.assertEqual(created_user.role, Bartender.Role.MANAGER)
+        self.assertEqual(created_user.role, Staff.Role.MANAGER)
         self.assertTrue(created_user.groups.filter(name="Managers").exists())
         self.assertFalse(
             created_user.groups.filter(name="Bartenders").exists()
@@ -409,37 +409,37 @@ class RBACPermissionsTests(TestCase):
         self.client.force_login(self.owner)
 
         delete_response = self.client.post(
-            reverse("bar:bartender-delete", args=[self.owner.pk])
+            reverse("bar:staff-delete", args=[self.owner.pk])
         )
         self.assertEqual(delete_response.status_code, 403)
-        self.assertTrue(Bartender.objects.filter(pk=self.owner.pk).exists())
+        self.assertTrue(Staff.objects.filter(pk=self.owner.pk).exists())
 
         demote_response = self.client.post(
-            reverse("bar:bartender-update", args=[self.owner.pk]),
+            reverse("bar:staff-update", args=[self.owner.pk]),
             data={
                 "staff_id": self.owner.staff_id,
-                "role": Bartender.Role.BARTENDER,
+                "role": Staff.Role.BARTENDER,
             },
         )
         self.assertEqual(demote_response.status_code, 403)
         self.owner.refresh_from_db()
-        self.assertEqual(self.owner.role, Bartender.Role.OWNER)
+        self.assertEqual(self.owner.role, Staff.Role.OWNER)
 
     def test_cannot_delete_or_demote_last_active_owner(self):
-        second_owner = Bartender.objects.create_user(
+        second_owner = Staff.objects.create_user(
             username="second_owner",
             password="test_password123",
             staff_id="RBAC_OWN2",
-            role=Bartender.Role.OWNER,
+            role=Staff.Role.OWNER,
         )
         self.client.force_login(self.owner)
 
         delete_second_response = self.client.post(
-            reverse("bar:bartender-delete", args=[second_owner.pk])
+            reverse("bar:staff-delete", args=[second_owner.pk])
         )
         self.assertEqual(delete_second_response.status_code, 302)
         self.assertFalse(
-            Bartender.objects.filter(pk=second_owner.pk).exists()
+            Staff.objects.filter(pk=second_owner.pk).exists()
         )
         self.assertTrue(
             AuditLog.objects.filter(
@@ -449,12 +449,12 @@ class RBACPermissionsTests(TestCase):
         )
 
         with self.assertRaises(StaffActionNotAllowedError):
-            validate_can_delete_bartender(self.manager, self.owner)
+            validate_can_delete_staff(self.manager, self.owner)
         with self.assertRaises(StaffActionNotAllowedError):
             validate_can_change_role(
                 self.manager,
                 self.owner,
-                Bartender.Role.MANAGER,
+                Staff.Role.MANAGER,
             )
 
     def test_htmx_forbidden_returns_403_with_hx_trigger_toast(self):
@@ -468,7 +468,7 @@ class RBACPermissionsTests(TestCase):
         self.assertEqual(trigger_payload["showToast"]["level"], "error")
 
     def test_role_required_decorator_anonymous_and_roles(self):
-        @role_required(Bartender.Role.MANAGER)
+        @role_required(Staff.Role.MANAGER)
         def protected_endpoint(request):
             return HttpResponse("ok")
 
@@ -490,7 +490,7 @@ class RBACPermissionsTests(TestCase):
         manager_response = protected_endpoint(manager_request)
         self.assertEqual(manager_response.status_code, 200)
 
-        superuser = Bartender.objects.create_superuser(
+        superuser = Staff.objects.create_superuser(
             username="rbac_superuser",
             password="test_password123",
             staff_id="RBAC_SUP1",
@@ -546,11 +546,11 @@ class RBACPermissionsTests(TestCase):
         self.assertEqual(audit_entry.metadata["raw_ip"], "not-an-ip")
 
     def test_bartender_detail_hides_other_staff_financials(self):
-        other_bartender = Bartender.objects.create_user(
+        other_bartender = Staff.objects.create_user(
             username="rbac_other_bartender",
             password="test_password123",
             staff_id="RBAC_BAR2",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         paid_order = Order.objects.create(
             table_number=77,
@@ -559,7 +559,7 @@ class RBACPermissionsTests(TestCase):
             total_revenue_snapshot=Decimal("345.00"),
         )
         detail_url = reverse(
-            "bar:bartender-detail", args=[other_bartender.pk]
+            "bar:staff-detail", args=[other_bartender.pk]
         )
         order_url = paid_order.get_absolute_url()
 

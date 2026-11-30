@@ -23,8 +23,8 @@ from bar.admin import (
 from bar.forms import (
     BarIngredientCreateForm,
     BarIngredientUpdateForm,
-    BartenderCreationForm,
-    BartenderStaffUpdateForm,
+    StaffCreationForm,
+    StaffUpdateForm,
     DrinkIngredientFormSet,
     DrinkRecipeForm,
     IngredientSearchForm,
@@ -40,7 +40,7 @@ from bar.models import (
     AuditLog,
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -119,7 +119,7 @@ class FormTest(TestCase):
             "password1": "TestPass12345!",
             "password2": "TestPass12345!",
         }
-        form = BartenderCreationForm(data=form_data)
+        form = StaffCreationForm(data=form_data)
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data, form_data)
 
@@ -132,7 +132,7 @@ class FormTest(TestCase):
             "A;",
         ]
         for staff_id in invalid_staff_id:
-            form = BartenderStaffUpdateForm(
+            form = StaffUpdateForm(
                 data={"staff_id": staff_id}
             )
             self.assertFalse(form.is_valid())
@@ -150,25 +150,25 @@ class FormTest(TestCase):
 
 class ModelConstraintsAndRolesTests(TestCase):
     def test_bartender_role_helpers(self):
-        owner = Bartender.objects.create_user(
+        owner = Staff.objects.create_user(
             username="owner_user",
             password="test_password123",
             staff_id="OWNER_001",
-            role=Bartender.Role.OWNER,
+            role=Staff.Role.OWNER,
         )
-        manager = Bartender.objects.create_user(
+        manager = Staff.objects.create_user(
             username="manager_user",
             password="test_password123",
             staff_id="MANAGER01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        bartender = Bartender.objects.create_user(
+        bartender = Staff.objects.create_user(
             username="bartender_user",
             password="test_password123",
             staff_id="BARTEND01",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
-        superuser = Bartender.objects.create_superuser(
+        superuser = Staff.objects.create_superuser(
             username="super_user",
             password="test_password123",
             staff_id="SUPER_001",
@@ -203,12 +203,12 @@ class ModelConstraintsAndRolesTests(TestCase):
         self.assertTrue(superuser.can_manage_staff)
 
     def test_create_superuser_assigns_owner_role_and_staff_id(self):
-        auto_owner = Bartender.objects.create_superuser(
+        auto_owner = Staff.objects.create_superuser(
             username="auto_owner",
             password="test_password123",
         )
         auto_owner.full_clean()
-        self.assertEqual(auto_owner.role, Bartender.Role.OWNER)
+        self.assertEqual(auto_owner.role, Staff.Role.OWNER)
         self.assertTrue(auto_owner.is_owner)
         self.assertTrue(auto_owner.staff_id.startswith("OWN_"))
 
@@ -223,7 +223,7 @@ class ModelConstraintsAndRolesTests(TestCase):
         with self.assertRaises(ValidationError):
             invalid_supplier.full_clean()
 
-        valid_bartender = Bartender(
+        valid_bartender = Staff(
             username="valid_staff",
             password="test_password123",
             staff_id="STAFF_01",
@@ -231,7 +231,7 @@ class ModelConstraintsAndRolesTests(TestCase):
         valid_bartender.full_clean()
 
         for bad_staff_id in ("abc", "bad;id!123", "12C12345вася"):
-            invalid_bartender = Bartender(
+            invalid_bartender = Staff(
                 username="bad_staff",
                 password="test_password123",
                 staff_id=bad_staff_id,
@@ -405,7 +405,7 @@ class ModelConstraintsAndRolesTests(TestCase):
             username="recipe_tester",
             password="test_password123",
             staff_id="RECIPE_01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
         self.client.force_login(user)
         category = DrinksCategory.objects.create(name="Recipe Cocktails")
@@ -896,7 +896,7 @@ class FormsAdminAndCommandsTests(TestCase):
         self.assertTrue(good_force.is_valid())
 
     def test_staff_create_form_includes_role_and_preserves_legacy(self):
-        self.assertNotIn("role", BartenderCreationForm.Meta.fields)
+        self.assertNotIn("role", StaffCreationForm.Meta.fields)
         self.assertIn("role", StaffCreateForm.Meta.fields)
         form = StaffCreateForm(
             data={
@@ -904,19 +904,19 @@ class FormsAdminAndCommandsTests(TestCase):
                 "staff_id": "MGR_NEW01",
                 "first_name": "Nina",
                 "last_name": "Bar",
-                "role": Bartender.Role.MANAGER,
+                "role": Staff.Role.MANAGER,
                 "password1": "StrongPass123!",
                 "password2": "StrongPass123!",
             }
         )
         self.assertTrue(form.is_valid())
         created = form.save()
-        self.assertEqual(created.role, Bartender.Role.MANAGER)
+        self.assertEqual(created.role, Staff.Role.MANAGER)
 
     def test_admin_inlines_and_readonly_ledgers(self):
         factory = RequestFactory()
         request = factory.get("/admin/")
-        request.user = Bartender.objects.create_superuser(
+        request.user = Staff.objects.create_superuser(
             username="admin_tester",
             password="test_password123",
             staff_id="ADM_TEST1",
@@ -959,7 +959,7 @@ class FormsAdminAndCommandsTests(TestCase):
         output_first = io.StringIO()
         call_command("seed_demo_data", stdout=output_first)
 
-        self.assertEqual(Bartender.objects.count(), 3)
+        self.assertEqual(Staff.objects.count(), 3)
         self.assertEqual(BarSupplier.objects.count(), 4)
         self.assertEqual(DrinksCategory.objects.count(), 4)
         self.assertEqual(BarIngredient.objects.count(), 9)
@@ -968,13 +968,13 @@ class FormsAdminAndCommandsTests(TestCase):
 
         gin = BarIngredient.objects.get(name="London Dry Gin")
         self.assertEqual(gin.stock_quantity, Decimal("2000.00"))
-        owner = Bartender.objects.get(username="owner")
+        owner = Staff.objects.get(username="owner")
         self.assertTrue(owner.groups.filter(name="Owners").exists())
 
         output_second = io.StringIO()
         call_command("seed_demo_data", stdout=output_second)
 
-        self.assertEqual(Bartender.objects.count(), 3)
+        self.assertEqual(Staff.objects.count(), 3)
         self.assertEqual(BarSupplier.objects.count(), 4)
         self.assertEqual(BarIngredient.objects.count(), 9)
         self.assertEqual(Drink.objects.count(), 3)

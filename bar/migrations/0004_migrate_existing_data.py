@@ -4,7 +4,7 @@ from django.db import migrations
 
 
 def migrate_data_forward(apps, schema_editor):
-    bartender_model = apps.get_model("bar", "Bartender")
+    staff_model = apps.get_model("bar", "Staff")
     bar_ingredient_model = apps.get_model("bar", "BarIngredient")
     drink_model = apps.get_model("bar", "Drink")
     drink_ingredient_model = apps.get_model("bar", "DrinkIngredient")
@@ -12,19 +12,19 @@ def migrate_data_forward(apps, schema_editor):
     order_item_model = apps.get_model("bar", "OrderItem")
     stock_movement_model = apps.get_model("bar", "StockMovement")
 
-    for bartender in bartender_model.objects.all():
-        if bartender.is_superuser:
-            bartender.role = "OWNER"
-        elif bartender.is_staff:
-            bartender.role = "MANAGER"
+    for staff_member in staff_model.objects.all():
+        if staff_member.is_superuser:
+            staff_member.role = "OWNER"
+        elif staff_member.is_staff:
+            staff_member.role = "MANAGER"
         else:
-            bartender.role = "BARTENDER"
+            staff_member.role = "BARTENDER"
 
-        if not (bartender.staff_id or "").strip():
-            prefix = "OWNER" if bartender.is_superuser else "STAFF"
-            bartender.staff_id = f"{prefix}_{bartender.pk:04d}"
+        if not (staff_member.staff_id or "").strip():
+            prefix = "OWNER" if staff_member.is_superuser else "STAFF"
+            staff_member.staff_id = f"{prefix}_{staff_member.pk:04d}"
 
-        bartender.save(update_fields=["role", "staff_id"])
+        staff_member.save(update_fields=["role", "staff_id"])
 
     drink_through = drink_model.ingredients.through
     for row in drink_through.objects.all():

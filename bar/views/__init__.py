@@ -43,11 +43,11 @@ from bar.views.orders import (
     toggle_assign_order,
 )
 from bar.views.staff import (
-    BartenderCreateView,
-    BartenderDeleteView,
-    BartenderDetailView,
-    BartenderListView,
-    BartenderStaffUpdateView,
+    StaffCreateView,
+    StaffDeleteView,
+    StaffDetailView,
+    StaffListView,
+    StaffUpdateView,
 )
 
 __all__ = [
@@ -61,11 +61,11 @@ __all__ = [
     "BarSupplierDeleteView",
     "BarSupplierListView",
     "BarSupplierUpdateView",
-    "BartenderCreateView",
-    "BartenderDeleteView",
-    "BartenderDetailView",
-    "BartenderListView",
-    "BartenderStaffUpdateView",
+    "StaffCreateView",
+    "StaffDeleteView",
+    "StaffDetailView",
+    "StaffListView",
+    "StaffUpdateView",
     "DrinkCreateView",
     "DrinkDeleteView",
     "DrinkDetailView",

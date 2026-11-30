@@ -13,7 +13,7 @@ from django.utils import timezone
 from bar.models import (
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -42,19 +42,19 @@ from bar.services.orders import (
 class AnalyticsServiceTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="ana_manager",
             password="test_password123",
             staff_id="ANA_MGR01",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
             first_name="Olena",
             last_name="Koval",
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="ana_bartender",
             password="test_password123",
             staff_id="ANA_BAR01",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
             first_name="Taras",
             last_name="Sheva",
         )
@@ -123,7 +123,7 @@ class AnalyticsServiceTests(TestCase):
         self.assertEqual(snapshot.num_active_drinks, 1)
         self.assertEqual(snapshot.num_categories, 1)
         self.assertEqual(snapshot.num_suppliers, 1)
-        self.assertEqual(snapshot.num_bartenders, 2)
+        self.assertEqual(snapshot.num_staff, 2)
         self.assertEqual(snapshot.active_orders, 1)
         self.assertEqual(snapshot.paid_orders_today, 1)
         self.assertEqual(snapshot.revenue_today, Decimal("300.00"))
@@ -308,21 +308,21 @@ class AnalyticsServiceTests(TestCase):
             ],
         )
 
-        self.assertEqual(len(report.bartender_ranking), 2)
+        self.assertEqual(len(report.staff_ranking), 2)
         self.assertEqual(
-            report.bartender_ranking[0].username,
+            report.staff_ranking[0].username,
             self.bartender.username,
         )
         self.assertEqual(
-            report.bartender_ranking[0].full_name,
+            report.staff_ranking[0].full_name,
             "Taras Sheva",
         )
         self.assertEqual(
-            report.bartender_ranking[1].username,
+            report.staff_ranking[1].username,
             self.manager.username,
         )
         self.assertEqual(
-            report.bartender_ranking[1].avg_check,
+            report.staff_ranking[1].avg_check,
             Decimal("400.00"),
         )
 
@@ -391,17 +391,17 @@ class AnalyticsServiceTests(TestCase):
 class QueryPerformanceTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.manager = Bartender.objects.create_user(
+        self.manager = Staff.objects.create_user(
             username="perf_manager",
             password="test_password123",
             staff_id="PERF_MGR1",
-            role=Bartender.Role.MANAGER,
+            role=Staff.Role.MANAGER,
         )
-        self.bartender = Bartender.objects.create_user(
+        self.bartender = Staff.objects.create_user(
             username="perf_bartender",
             password="test_password123",
             staff_id="PERF_BAR1",
-            role=Bartender.Role.BARTENDER,
+            role=Staff.Role.BARTENDER,
         )
         self.supplier = BarSupplier.objects.create(
             name="Perf Supplier",
@@ -457,7 +457,7 @@ class QueryPerformanceTests(TestCase):
             self.assertFalse(
                 "UPDATE" in sql_text and "django_session" in sql_text
             )
-            if '"bar_bartender"' not in sql_text:
+            if '"bar_staff"' not in sql_text:
                 self.assertNotIn('"bar_', sql_text)
 
     def test_order_list_constant_queries_with_sql_annotations(self):
@@ -552,7 +552,7 @@ class QueryPerformanceTests(TestCase):
 
         with CaptureQueriesContext(connection) as small_staff_ctx:
             small_staff_resp = self.client.get(
-                reverse("bar:bartender-detail", args=[self.bartender.pk])
+                reverse("bar:staff-detail", args=[self.bartender.pk])
             )
         self.assertEqual(small_staff_resp.status_code, 200)
 
@@ -578,7 +578,7 @@ class QueryPerformanceTests(TestCase):
 
         with self.assertNumQueries(len(small_staff_ctx.captured_queries)):
             large_staff_resp = self.client.get(
-                reverse("bar:bartender-detail", args=[self.bartender.pk])
+                reverse("bar:staff-detail", args=[self.bartender.pk])
             )
         self.assertEqual(large_staff_resp.status_code, 200)
 

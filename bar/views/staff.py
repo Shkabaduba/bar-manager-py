@@ -10,47 +10,47 @@ from django.urls import reverse_lazy
 from django.views import generic
 
 from bar.forms import (
-    BartenderSearchForm,
-    BartenderStaffUpdateForm,
+    StaffSearchForm,
+    StaffUpdateForm,
     StaffCreateForm,
 )
 from bar.middleware import get_client_ip, parse_ip_address
-from bar.models import AuditLog, Bartender, Order
+from bar.models import AuditLog, Staff, Order
 from bar.permissions import (
     OWNER_ROLES,
     RoleRequiredMixin,
     StaffActionNotAllowedError,
     htmx_forbidden_response,
-    sync_bartender_group,
+    sync_staff_group,
     validate_can_change_role,
-    validate_can_delete_bartender,
+    validate_can_delete_staff,
 )
 from bar.services.cache import schedule_analytics_cache_invalidation
 from bar.views.mixins import BaseSearchListView
 
 
-class BartenderListView(BaseSearchListView):
-    model = Bartender
-    context_object_name = "bartender_list"
-    template_name = "bar/bartender_list.html"
-    partial_template_name = "bar/partials/bartender_table.html"
+class StaffListView(BaseSearchListView):
+    model = Staff
+    context_object_name = "staff_list"
+    template_name = "bar/staff_list.html"
+    partial_template_name = "bar/partials/staff_table.html"
     search_field = "username"
-    search_form_class = BartenderSearchForm
+    search_form_class = StaffSearchForm
 
     def get_queryset(self):
         queryset = super().get_queryset()
         role_param = self.request.GET.get("role", "").strip()
-        if role_param in Bartender.Role.values:
+        if role_param in Staff.Role.values:
             queryset = queryset.filter(role=role_param)
         return queryset
 
 
-class BartenderDetailView(LoginRequiredMixin, generic.DetailView):
-    model = Bartender
-    template_name = "bar/bartender_detail.html"
+class StaffDetailView(LoginRequiredMixin, generic.DetailView):
+    model = Staff
+    template_name = "bar/staff_detail.html"
 
     def get_queryset(self):
-        return Bartender.objects.annotate(
+        return Staff.objects.annotate(
             total_orders_count=Count("orders", distinct=True),
             paid_orders_count=Count(
                 "orders",
@@ -76,20 +76,20 @@ class BartenderDetailView(LoginRequiredMixin, generic.DetailView):
         return context
 
 
-class BartenderCrudMixin(RoleRequiredMixin):
+class StaffCrudMixin(RoleRequiredMixin):
     allowed_roles = OWNER_ROLES
-    model = Bartender
-    success_url = reverse_lazy("bar:bartender-list")
+    model = Staff
+    success_url = reverse_lazy("bar:staff-list")
 
 
-class BartenderCreateView(BartenderCrudMixin, generic.CreateView):
+class StaffCreateView(StaffCrudMixin, generic.CreateView):
     form_class = StaffCreateForm
-    template_name = "bar/bartender_form.html"
+    template_name = "bar/staff_form.html"
 
     def form_valid(self, form):
         with transaction.atomic():
             response = super().form_valid(form)
-            sync_bartender_group(self.object)
+            sync_staff_group(self.object)
             AuditLog.objects.create(
                 actor=self.request.user,
                 action="STAFF_CREATED",
@@ -105,14 +105,14 @@ class BartenderCreateView(BartenderCrudMixin, generic.CreateView):
         return response
 
 
-class BartenderStaffUpdateView(BartenderCrudMixin, generic.UpdateView):
-    form_class = BartenderStaffUpdateForm
-    template_name = "bar/bartender_form.html"
+class StaffUpdateView(StaffCrudMixin, generic.UpdateView):
+    form_class = StaffUpdateForm
+    template_name = "bar/staff_form.html"
 
     def form_valid(self, form):
         new_role = form.cleaned_data["role"]
         with transaction.atomic():
-            target = Bartender.objects.select_for_update().get(
+            target = Staff.objects.select_for_update().get(
                 pk=self.object.pk
             )
             previous_role = target.role
@@ -123,7 +123,7 @@ class BartenderStaffUpdateView(BartenderCrudMixin, generic.UpdateView):
                 return htmx_forbidden_response(self.request, str(exc))
 
             response = super().form_valid(form)
-            sync_bartender_group(self.object)
+            sync_staff_group(self.object)
             if previous_role != new_role:
                 AuditLog.objects.create(
                     actor=self.request.user,
@@ -141,15 +141,15 @@ class BartenderStaffUpdateView(BartenderCrudMixin, generic.UpdateView):
         return response
 
 
-class BartenderDeleteView(BartenderCrudMixin, generic.DeleteView):
-    template_name = "bar/bartender_confirm_delete.html"
+class StaffDeleteView(StaffCrudMixin, generic.DeleteView):
+    template_name = "bar/staff_confirm_delete.html"
 
     def form_valid(self, form):
         target_pk = self.get_object().pk
         with transaction.atomic():
-            target = Bartender.objects.select_for_update().get(pk=target_pk)
+            target = Staff.objects.select_for_update().get(pk=target_pk)
             try:
-                validate_can_delete_bartender(self.request.user, target)
+                validate_can_delete_staff(self.request.user, target)
             except StaffActionNotAllowedError as exc:
                 messages.error(self.request, str(exc))
                 return htmx_forbidden_response(self.request, str(exc))
@@ -161,7 +161,7 @@ class BartenderDeleteView(BartenderCrudMixin, generic.DeleteView):
             AuditLog.objects.create(
                 actor=self.request.user,
                 action="STAFF_DELETED",
-                target_model="Bartender",
+                target_model="Staff",
                 target_id=deleted_id,
                 metadata={
                     "username": deleted_username,

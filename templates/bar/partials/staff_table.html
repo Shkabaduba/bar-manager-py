@@ -1,0 +1,52 @@
+{% load i18n %}
+<div id="staff-list-region" {% if oob_swap %}hx-swap-oob="outerHTML:#staff-list-region"{% endif %}>
+  {% if staff_list %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>{% trans "ID" %}</th>
+            <th>{% trans "Username" %}</th>
+            <th>{% trans "Role" %}</th>
+            <th>{% trans "First Name" %}</th>
+            <th>{% trans "Last Name" %}</th>
+            <th>{% trans "Staff ID" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for member in staff_list %}
+            <tr>
+              <td class="mono-num">{{ member.id }}</td>
+              <td>
+                <a href="{{ member.get_absolute_url }}" class="link-primary">
+                  {{ member.username }}
+                </a>
+                {% if member == user %}
+                  <span class="badge badge-primary">{% trans "Me" %}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if member.is_owner %}
+                  <span class="badge badge-role-owner">{{ member.get_role_display }}</span>
+                {% elif member.is_manager %}
+                  <span class="badge badge-role-manager">{{ member.get_role_display }}</span>
+                {% else %}
+                  <span class="badge badge-role-bartender">{{ member.get_role_display }}</span>
+                {% endif %}
+              </td>
+              <td>{{ member.first_name|default:"—" }}</td>
+              <td>{{ member.last_name|default:"—" }}</td>
+              <td class="mono-num">{{ member.staff_id }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="bento-card">
+      <p class="page-subtitle">{% trans "There are no bartenders in the bar yet." %}</p>
+    </div>
+  {% endif %}
+
+  {% include "bar/partials/pagination.html" with htmx_target_id="staff-list-region" %}
+</div>

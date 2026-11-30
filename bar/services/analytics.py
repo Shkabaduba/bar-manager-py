@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from bar.models import (
     BarIngredient,
-    Bartender,
+    Staff,
     Drink,
     DrinksCategory,
     Order,
@@ -38,7 +38,7 @@ class DashboardSnapshot:
     num_active_drinks: int
     num_categories: int
     num_suppliers: int
-    num_bartenders: int
+    num_staff: int
     active_orders: int
     paid_orders_today: int
     revenue_today: Decimal
@@ -77,10 +77,10 @@ class TopDrinkMetric:
 
 
 @dataclass(frozen=True)
-class BartenderRankingMetric:
-    """Bartender performance aggregated over closed orders."""
+class StaffRankingMetric:
+    """Staff performance aggregated over closed orders."""
 
-    bartender_id: int
+    staff_id: int
     username: str
     full_name: str
     orders_closed: int
@@ -112,7 +112,7 @@ class AnalyticsReport:
     current_stock_value: Decimal
     daily_series: tuple[DailySeriesPoint, ...]
     top_drinks: tuple[TopDrinkMetric, ...]
-    bartender_ranking: tuple[BartenderRankingMetric, ...]
+    staff_ranking: tuple[StaffRankingMetric, ...]
 
 
 def _round_money(amount: Decimal | None) -> Decimal:
@@ -284,10 +284,10 @@ def _build_top_drinks(
     return tuple(metrics[:limit])
 
 
-def _build_bartender_ranking(
+def _build_staff_ranking(
     start_dt: datetime,
     end_dt: datetime,
-) -> tuple[BartenderRankingMetric, ...]:
+) -> tuple[StaffRankingMetric, ...]:
     rows = (
         Order.objects.filter(
             status=Order.Status.PAID,
@@ -337,8 +337,8 @@ def _build_bartender_ranking(
         bucket["orders_closed"] += row["orders_count"] or 0
         bucket["revenue"] += row["revenue"] or ZERO
 
-    ranking: list[BartenderRankingMetric] = []
-    for bartender_id, bucket in merged.items():
+    ranking: list[StaffRankingMetric] = []
+    for staff_id, bucket in merged.items():
         orders_closed = int(bucket["orders_closed"])
         revenue = _round_money(bucket["revenue"])
         avg_check = (
@@ -347,8 +347,8 @@ def _build_bartender_ranking(
             else Decimal("0.00")
         )
         ranking.append(
-            BartenderRankingMetric(
-                bartender_id=bartender_id,
+            StaffRankingMetric(
+                staff_id=staff_id,
                 username=str(bucket["username"]),
                 full_name=str(bucket["full_name"]),
                 orders_closed=orders_closed,
@@ -396,7 +396,7 @@ def get_dashboard_snapshot() -> DashboardSnapshot:
         num_active_drinks=Drink.objects.filter(is_active=True).count(),
         num_categories=DrinksCategory.objects.count(),
         num_suppliers=BarSupplier.objects.filter(is_active=True).count(),
-        num_bartenders=Bartender.objects.filter(is_active=True).count(),
+        num_staff=Staff.objects.filter(is_active=True).count(),
         active_orders=Order.objects.filter(
             status__in=[Order.Status.OPEN, Order.Status.IN_PROGRESS]
         ).count(),
@@ -519,7 +519,7 @@ def get_analytics_report(period: str | None = "7d") -> AnalyticsReport:
             end_dt,
         ),
         top_drinks=_build_top_drinks(start_dt, end_dt),
-        bartender_ranking=_build_bartender_ranking(start_dt, end_dt),
+        staff_ranking=_build_staff_ranking(start_dt, end_dt),
     )
     cache.set(cache_key, report, timeout=ANALYTICS_CACHE_TTL_SECONDS)
     return report
@@ -641,7 +641,7 @@ def export_analytics_csv(period: str | None = "7d") -> str:
             "Average Check",
         ],
     )
-    for staff_metric in report.bartender_ranking:
+    for staff_metric in report.staff_ranking:
         _write_safe_row(
             writer,
             [

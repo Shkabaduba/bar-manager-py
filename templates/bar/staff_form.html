@@ -13,7 +13,7 @@
       </h1>
       <p class="page-subtitle">{% trans "Manage staff IDs, roles, and access levels" %}</p>
     </div>
-    <a href="{% url 'bar:bartender-list' %}" class="btn btn-outline btn-sm">
+    <a href="{% url 'bar:staff-list' %}" class="btn btn-outline btn-sm">
       ← {% trans "Back to Bartenders" %}
     </a>
   </div>
@@ -25,7 +25,7 @@
 
       <div class="inline-actions mt-4">
         <button type="submit" class="btn btn-primary">{% trans "Save Staff Member" %}</button>
-        <a href="{% url 'bar:bartender-list' %}" class="btn btn-outline">{% trans "Cancel" %}</a>
+        <a href="{% url 'bar:staff-list' %}" class="btn btn-outline">{% trans "Cancel" %}</a>
       </div>
     </form>
   </div>

@@ -48,7 +48,7 @@
         <ul class="footer-link-list">
           <li><a href="{% url 'bar:ingredient-list' %}" class="footer-link">{% trans "Ingredients Stock" %}</a></li>
           <li><a href="{% url 'bar:supplier-list' %}" class="footer-link">{% trans "Suppliers" %}</a></li>
-          <li><a href="{% url 'bar:bartender-list' %}" class="footer-link">{% trans "Bartenders" %}</a></li>
+          <li><a href="{% url 'bar:staff-list' %}" class="footer-link">{% trans "Bartenders" %}</a></li>
           {% if user.can_manage_bar %}
             <li><a href="{% url 'bar:stock-movement-list' %}" class="footer-link">{% trans "Stock Movements" %}</a></li>
             <li><a href="{% url 'bar:analytics' %}" class="footer-link">{% trans "Analytics" %}</a></li>

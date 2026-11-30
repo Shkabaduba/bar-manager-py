@@ -11,7 +11,7 @@ from bar.models import (
     AuditLog,
     BarIngredient,
     BarSupplier,
-    Bartender,
+    Staff,
     Drink,
     DrinkIngredient,
     DrinksCategory,
@@ -19,11 +19,11 @@ from bar.models import (
     OrderItem,
     StockMovement,
 )
-from bar.permissions import sync_bartender_group
+from bar.permissions import sync_staff_group
 
 
-@admin.register(Bartender)
-class BartenderAdmin(UserAdmin, ModelAdmin):
+@admin.register(Staff)
+class StaffAdmin(UserAdmin, ModelAdmin):
     form = UserChangeForm
     add_form = UserCreationForm
     change_password_form = AdminPasswordChangeForm
@@ -49,7 +49,7 @@ class BartenderAdmin(UserAdmin, ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
-        sync_bartender_group(form.instance)
+        sync_staff_group(form.instance)
 
 
 @admin.register(BarSupplier)

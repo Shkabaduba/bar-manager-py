@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
 
 from bar.middleware import parse_ip_address
-from bar.models import AuditLog, BarIngredient, Bartender, StockMovement
+from bar.models import AuditLog, BarIngredient, Staff, StockMovement
 from bar.services.cache import schedule_analytics_cache_invalidation
 from bar.services.exceptions import (
     InsufficientStockError,
@@ -39,7 +39,7 @@ def record_stock_in(
     ingredient_id: int,
     quantity: Decimal,
     unit_cost: Decimal,
-    performed_by: Bartender | None = None,
+    performed_by: Staff | None = None,
     reason: str = "",
     ip_address: str | None = None,
 ) -> StockMovement:
@@ -90,7 +90,7 @@ def record_writeoff(
     ingredient_id: int,
     quantity: Decimal,
     reason: str,
-    performed_by: Bartender | None = None,
+    performed_by: Staff | None = None,
     ip_address: str | None = None,
 ) -> StockMovement:
     """Deduct spoiled or broken stock and record StockMovement + AuditLog."""
@@ -163,7 +163,7 @@ def record_adjustment(
     ingredient_id: int,
     actual_quantity: Decimal,
     reason: str,
-    performed_by: Bartender | None = None,
+    performed_by: Staff | None = None,
     ip_address: str | None = None,
 ) -> StockMovement:
     """Reconcile counted stock balance and log delta in ledger + audit."""
