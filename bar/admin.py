@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.forms import (
     AdminPasswordChangeForm,
@@ -19,12 +21,82 @@ from bar.models import (
     OrderItem,
     StockMovement,
 )
-from bar.permissions import sync_staff_group
+from bar.permissions import (
+    sync_staff_group,
+    StaffActionNotAllowedError,
+    count_active_owners,
+    validate_can_change_role,
+    validate_can_delete_staff,
+)
+
+
+def _validate_staff_admin_change(
+        actor: Staff,
+        previous: Staff,
+        *,
+        new_role: str,
+        new_is_superuser: bool,
+        new_is_active: bool,
+) -> None:
+    if (
+        not actor.is_superuser
+        and new_is_superuser != previous.is_superuser
+    ):
+        raise StaffActionNotAllowedError(
+            "Only superusers can change superuser status."
+        )
+    if (
+        actor.pk == previous.pk
+        and previous.is_superuser
+        and not new_is_superuser
+    ):
+        raise StaffActionNotAllowedError(
+            "You cannot revoke your own superuser status"
+        )
+    validate_can_change_role(actor, previous, new_role)
+
+    was_active_owner = previous.is_active and previous.is_owner
+    will_be_active_owner = new_is_active and (
+        new_is_superuser or new_role == Staff.Role.OWNER
+    )
+    if (
+        was_active_owner
+        and not will_be_active_owner
+        and count_active_owners(exclude_pk=previous.pk) == 0
+    ):
+        raise StaffActionNotAllowedError(
+            "Cannot remove or deactivate the last active owner"
+        )
+
+
+class StaffAdminChangeForm(UserChangeForm):
+    def clean(self):
+        cleaned_data = super().clean()
+        actor = getattr(self, "_actor", None)
+        if actor is not None and self.instance.pk:
+            previous = Staff.objects.get(pk=self.instance.pk)
+            try:
+                _validate_staff_admin_change(
+                    actor,
+                    previous,
+                    new_role=cleaned_data.get("role", previous.role),
+                    new_is_superuser=cleaned_data.get(
+                        "is_superuser",
+                        previous.is_superuser,
+                    ),
+                    new_is_active=cleaned_data.get(
+                        "is_active",
+                        previous.is_active
+                    ),
+                )
+            except StaffActionNotAllowedError as exc:
+                raise ValidationError(str(exc)) from exc
+        return cleaned_data
 
 
 @admin.register(Staff)
 class StaffAdmin(UserAdmin, ModelAdmin):
-    form = UserChangeForm
+    form = StaffAdminChangeForm
     add_form = UserCreationForm
     change_password_form = AdminPasswordChangeForm
 
@@ -50,6 +122,54 @@ class StaffAdmin(UserAdmin, ModelAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         sync_staff_group(form.instance)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser and "is_superuser" not in readonly:
+            readonly.append("is_superuser")
+        return tuple(readonly)
+
+    def save_model(self, request, obj, form, change):
+        with transaction.atomic():
+            if change:
+                previous = Staff.objects.select_for_update().get(pk=obj.pk)
+                _validate_staff_admin_change(
+                    request.user,
+                    previous,
+                    new_role=obj.role,
+                    new_is_superuser=obj.is_superuser,
+                    new_is_active=obj.is_active,
+                )
+            elif obj.is_superuser and not request.user.is_superuser:
+                raise StaffActionNotAllowedError(
+                    "Only superusers can change superuser status"
+                )
+            super().save_model(request, obj, form, change)
+
+    def get_form(self, request, change=False, obj=None, **kwargs):
+        form_class = super().get_form(
+            request,
+            obj=obj,
+            change=change,
+            **kwargs,
+        )
+
+        class RequestAwareForm(form_class):
+            _actor = request.user
+
+        return RequestAwareForm
+
+    def delete_model(self, request, obj):
+        with transaction.atomic():
+            target = Staff.objects.select_for_update().get(pk=obj.pk)
+            validate_can_delete_staff(request.user, target)
+            super().delete_model(request, target)
+
+    def delete_queryset(self, request, queryset):
+        with transaction.atomic():
+            for target in queryset.select_for_update().order_by("pk"):
+                validate_can_delete_staff(request.user, target)
+                target.delete()
 
 
 @admin.register(BarSupplier)
@@ -105,32 +225,22 @@ class DrinkAdmin(ModelAdmin):
 class OrderItemInline(TabularInline):
     model = OrderItem
     extra = 0
-    readonly_fields = ("unit_price_snapshot", "unit_cost_snapshot")
-
-
-@admin.register(Order)
-class OrderAdmin(ModelAdmin):
-    list_display = (
-        "id",
-        "table_number",
-        "status",
-        "bartender",
-        "total_revenue_snapshot",
-        "total_cost_snapshot",
-        "paid_at",
-        "created_at",
-    )
-    list_filter = ("status", "is_paid", "created_at")
-    search_fields = ("table_number", "bartender__username")
+    can_delete = False
     readonly_fields = (
-        "version",
-        "paid_at",
-        "total_revenue_snapshot",
-        "total_cost_snapshot",
-        "closed_by",
-        "override_by",
+        "drink",
+        "quantity",
+        "unit_price_snapshot",
+        "unit_cost_snapshot",
     )
-    inlines = [OrderItemInline]
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class ReadOnlyLedgerAdmin(ModelAdmin):
@@ -144,6 +254,35 @@ class ReadOnlyLedgerAdmin(ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Order)
+class OrderAdmin(ReadOnlyLedgerAdmin):
+    list_display = (
+        "id",
+        "table_number",
+        "status",
+        "bartender",
+        "total_revenue_snapshot",
+        "total_cost_snapshot",
+        "paid_at",
+        "created_at",
+    )
+    list_filter = ("status", "is_paid", "created_at")
+    search_fields = ("table_number", "bartender__username")
+    readonly_fields = (
+        "table_number",
+        "status",
+        "is_paid",
+        "bartender",
+        "version",
+        "paid_at",
+        "total_revenue_snapshot",
+        "total_cost_snapshot",
+        "closed_by",
+        "override_by",
+    )
+    inlines = [OrderItemInline]
 
 
 @admin.register(StockMovement)

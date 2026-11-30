@@ -18,6 +18,8 @@ from bar.admin import (
     AuditLogAdmin,
     DrinkAdmin,
     OrderAdmin,
+    OrderItemInline,
+    StaffAdmin,
     StockMovementAdmin,
 )
 from bar.forms import (
@@ -57,6 +59,7 @@ from bar.services.costing import (
     calculate_drinks_costing_map,
     calculate_recipe_costing,
 )
+from bar.permissions import StaffActionNotAllowedError
 
 
 class ModelTest(TestCase):
@@ -931,6 +934,93 @@ class FormsAdminAndCommandsTests(TestCase):
             self.assertFalse(ledger_admin.has_add_permission(request))
             self.assertFalse(ledger_admin.has_change_permission(request))
             self.assertFalse(ledger_admin.has_delete_permission(request))
+
+    def test_order_admin_and_inline_are_strictly_readonly(self):
+        factory = RequestFactory()
+        request = factory.get("/admin/")
+        request.user = Staff.objects.create_superuser(
+            username="order_adm_tester",
+            password="test_password123",
+            staff_id="ORD_ADM01",
+        )
+        order_admin = OrderAdmin(Order, admin.site)
+        self.assertFalse(order_admin.has_add_permission(request))
+        self.assertFalse(order_admin.has_change_permission(request))
+        self.assertFalse(order_admin.has_delete_permission(request))
+        for field_name in ("status", "is_paid", "bartender"):
+            self.assertIn(field_name, order_admin.readonly_fields)
+
+        inline = OrderItemInline(Order, admin.site)
+        self.assertFalse(inline.has_add_permission(request))
+        self.assertFalse(inline.has_change_permission(request))
+        self.assertFalse(inline.has_delete_permission(request))
+
+    def test_staff_admin_enforces_role_superuser_and_delete_guards(self):
+        factory = RequestFactory()
+        superuser = Staff.objects.create_superuser(
+            username="adm_super",
+            password="test_password123",
+            staff_id="ADM_SUP01",
+        )
+        manager = Staff.objects.create_user(
+            username="adm_mgr",
+            password="test_password123",
+            staff_id="ADM_MGR01",
+            role=Staff.Role.MANAGER,
+            is_staff=True,
+        )
+        bartender = Staff.objects.create_user(
+            username="adm_bar",
+            password="test_password123",
+            staff_id="ADM_BAR01",
+            role=Staff.Role.BARTENDER,
+        )
+        staff_admin = StaffAdmin(Staff, admin.site)
+
+        mgr_req = factory.post("/admin/bar/staff/")
+        mgr_req.user = manager
+        self.assertIn(
+            "is_superuser",
+            staff_admin.get_readonly_fields(mgr_req, bartender),
+        )
+        bartender.is_superuser = True
+        with self.assertRaises(StaffActionNotAllowedError):
+            staff_admin.save_model(mgr_req, bartender, None, change=True)
+        bartender.refresh_from_db()
+        self.assertFalse(bartender.is_superuser)
+
+        sup_req = factory.post("/admin/bar/staff/")
+        sup_req.user = superuser
+        superuser.is_superuser = False
+        with self.assertRaises(StaffActionNotAllowedError):
+            staff_admin.save_model(sup_req, superuser, None, change=True)
+
+        superuser.refresh_from_db()
+        superuser.is_active = False
+        with self.assertRaises(StaffActionNotAllowedError):
+            staff_admin.save_model(sup_req, superuser, None, change=True)
+
+        superuser.refresh_from_db()
+        with self.assertRaises(StaffActionNotAllowedError):
+            staff_admin.delete_model(sup_req, superuser)
+
+        second_owner = Staff.objects.create_user(
+            username="adm_owner2",
+            password="test_password123",
+            staff_id="ADM_OWN02",
+            role=Staff.Role.OWNER,
+        )
+        all_owners = Staff.objects.filter(
+            pk__in=[superuser.pk, second_owner.pk]
+        )
+        with self.assertRaises(StaffActionNotAllowedError):
+            staff_admin.delete_queryset(sup_req, all_owners)
+        self.assertEqual(all_owners.count(), 2)
+
+        bartender.role = Staff.Role.MANAGER
+        staff_admin.save_model(sup_req, bartender, None, change=True)
+        bartender.refresh_from_db()
+        self.assertEqual(bartender.role, Staff.Role.MANAGER)
 
     def test_compile_locales_command_compiles_po_to_mo(self):
         with tempfile.TemporaryDirectory() as temp_dir:
