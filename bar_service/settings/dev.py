@@ -34,16 +34,9 @@ TESTING = "test" in sys.argv
 
 if DEBUG and not TESTING:
     INSTALLED_APPS = [*INSTALLED_APPS, "debug_toolbar"]  # noqa: F405
-    gzip_middleware_index = (
-        MIDDLEWARE.index(  # noqa: F405
-            "django.middleware.gzip.GZipMiddleware"
-        )
-        + 1
-    )
     MIDDLEWARE = [
-        *MIDDLEWARE[:gzip_middleware_index],  # noqa: F405
         "debug_toolbar.middleware.DebugToolbarMiddleware",
-        *MIDDLEWARE[gzip_middleware_index:],  # noqa: F405
+        *MIDDLEWARE,  # noqa: F405
     ]
     INTERNAL_IPS = ["127.0.0.1"]
 
