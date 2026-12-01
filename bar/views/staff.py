@@ -21,6 +21,7 @@ from bar.permissions import (
     RoleRequiredMixin,
     StaffActionNotAllowedError,
     htmx_forbidden_response,
+    lock_active_owners,
     sync_staff_group,
     validate_can_change_role,
     validate_can_delete_staff,
@@ -93,7 +94,7 @@ class StaffCreateView(StaffCrudMixin, generic.CreateView):
             AuditLog.objects.create(
                 actor=self.request.user,
                 action="STAFF_CREATED",
-                target_model="Bartender",
+                target_model="Staff",
                 target_id=str(self.object.pk),
                 metadata={
                     "username": self.object.username,
@@ -112,6 +113,7 @@ class StaffUpdateView(StaffCrudMixin, generic.UpdateView):
     def form_valid(self, form):
         new_role = form.cleaned_data["role"]
         with transaction.atomic():
+            lock_active_owners()
             target = Staff.objects.select_for_update().get(
                 pk=self.object.pk
             )
@@ -128,7 +130,7 @@ class StaffUpdateView(StaffCrudMixin, generic.UpdateView):
                 AuditLog.objects.create(
                     actor=self.request.user,
                     action="STAFF_ROLE_UPDATED",
-                    target_model="Bartender",
+                    target_model="Staff",
                     target_id=str(self.object.pk),
                     metadata={
                         "username": self.object.username,
@@ -147,6 +149,7 @@ class StaffDeleteView(StaffCrudMixin, generic.DeleteView):
     def form_valid(self, form):
         target_pk = self.get_object().pk
         with transaction.atomic():
+            lock_active_owners()
             target = Staff.objects.select_for_update().get(pk=target_pk)
             try:
                 validate_can_delete_staff(self.request.user, target)

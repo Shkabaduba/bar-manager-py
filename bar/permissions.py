@@ -4,6 +4,7 @@ import json
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
@@ -117,14 +118,24 @@ def sync_staff_group(staff: Staff) -> Group:
     return target_group
 
 
-def count_active_owners(exclude_pk: int | None = None) -> int:
-    """Count active owners or superusers, optionally excluding one user."""
-    queryset = Staff.objects.filter(is_active=True).filter(
-        Q(role=Staff.Role.OWNER) | Q(is_superuser=True)
+def lock_active_owners() -> list[int]:
+    """Lock all active owners/superusers rows in PK order inside transaction"""
+    queryset = (
+        Staff.objects.filter(is_active=True)
+        .filter(Q(role=Staff.Role.OWNER) | Q(is_superuser=True))
+        .order_by("pk")
     )
+    if transaction.get_connection().in_atomic_block:
+        queryset = queryset.select_for_update()
+    return list(queryset.values_list("pk", flat=True))
+
+
+def count_active_owners(exclude_pk: int | None = None) -> int:
+    """Count active owners/superusers, locking their rows in a transaction."""
+    owner_ids = lock_active_owners()
     if exclude_pk is not None:
-        queryset = queryset.exclude(pk=exclude_pk)
-    return queryset.count()
+        return sum(1 for owner_id in owner_ids if owner_id != exclude_pk)
+    return len(owner_ids)
 
 
 def validate_can_delete_staff(

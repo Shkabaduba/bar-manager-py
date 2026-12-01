@@ -3,7 +3,8 @@ import threading
 import time
 
 from django.core.cache import cache
-from django.db import OperationalError, connection
+from django.test.utils import CaptureQueriesContext
+from django.db import OperationalError, connection, transaction
 from django.test import TransactionTestCase
 
 from bar.models import (
@@ -24,6 +25,12 @@ from bar.services.orders import (
     create_order,
     set_order_item,
     toggle_assign_order as toggle_assign_order_service,
+)
+from bar.permissions import (
+    StaffActionNotAllowedError,
+    count_active_owners,
+    lock_active_owners,
+    validate_can_delete_staff,
 )
 
 
@@ -265,3 +272,95 @@ class OrderConcurrencyTests(TransactionTestCase):
         )
         self.assertEqual(outcomes.count("assigned"), 1)
         self.assertEqual(len(outcomes) + len(failures), 2)
+
+
+class OwnerConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner_one = Staff.objects.create_user(
+            username="conc_owner1",
+            password="test_password123",
+            staff_id="CONC_OWN1",
+            role=Staff.Role.OWNER,
+        )
+        self.owner_two = Staff.objects.create_user(
+            username="conc_owner2",
+            password="test_password123",
+            staff_id="CONC_OWN2",
+            role=Staff.Role.OWNER,
+        )
+
+    def tearDown(self) -> None:
+        cache.clear()
+
+    def test_lock_active_owners_by_pk(self):
+        with transaction.atomic():
+            with CaptureQueriesContext(connection) as query_ctx:
+                owner_ids = lock_active_owners()
+
+        self.assertEqual(owner_ids, [self.owner_one.pk, self.owner_two.pk])
+        self.assertEqual(len(query_ctx.captured_queries), 1)
+        sql = query_ctx.captured_queries[0]["sql"]
+        self.assertIn("ORDER BY", sql)
+        self.assertIn("ASC", sql)
+        self.assertNotIn("COUNT(", sql)
+
+    def test_concurrent_cross_delete_never_leaves_zero_owners(self):
+        barrier = threading.Barrier(2)
+        deleted: list[int] = []
+        blocked: list[Exception] = []
+        result_lock = threading.Lock()
+
+        def delete_worker(
+                worker_index: int,
+                actor: Staff,
+                target_pk: int,
+        ):
+            try:
+                barrier.wait(timeout=5)
+                for attempt in range(3):
+                    try:
+                        with transaction.atomic():
+                            lock_active_owners()
+                            target = Staff.objects.select_for_update().get(
+                                pk=target_pk
+                            )
+                            validate_can_delete_staff(actor, target)
+                            target.delete()
+                        with result_lock:
+                            deleted.append(target_pk)
+                        return
+                    except (
+                            StaffActionNotAllowedError,
+                            Staff.DoesNotExist
+                    ) as exc:
+                        with result_lock:
+                            blocked.append(exc)
+                        return
+                    except OperationalError as exc:
+                        if attempt == 2:
+                            with result_lock:
+                                blocked.append(exc)
+                            return
+                        time.sleep(0.005 * (worker_index + 1) * (attempt + 1))
+            finally:
+                connection.close()
+
+        threads = [
+            threading.Thread(
+                target=delete_worker,
+                args=(0, self.owner_one, self.owner_two.pk),
+            ),
+            threading.Thread(
+                target=delete_worker,
+                args=(1, self.owner_two, self.owner_one.pk),
+            ),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        self.assertGreaterEqual(count_active_owners(), 1)
+        self.assertLessEqual(len(deleted), 1)
+        self.assertEqual(len(deleted) + len(blocked), 2)

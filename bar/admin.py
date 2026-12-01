@@ -25,6 +25,7 @@ from bar.permissions import (
     sync_staff_group,
     StaffActionNotAllowedError,
     count_active_owners,
+    lock_active_owners,
     validate_can_change_role,
     validate_can_delete_staff,
 )
@@ -132,6 +133,7 @@ class StaffAdmin(UserAdmin, ModelAdmin):
     def save_model(self, request, obj, form, change):
         with transaction.atomic():
             if change:
+                lock_active_owners()
                 previous = Staff.objects.select_for_update().get(pk=obj.pk)
                 _validate_staff_admin_change(
                     request.user,
@@ -146,7 +148,7 @@ class StaffAdmin(UserAdmin, ModelAdmin):
                 )
             super().save_model(request, obj, form, change)
 
-    def get_form(self, request, change=False, obj=None, **kwargs):
+    def get_form(self, request, obj=None, change=False, **kwargs):
         form_class = super().get_form(
             request,
             obj=obj,
@@ -161,12 +163,14 @@ class StaffAdmin(UserAdmin, ModelAdmin):
 
     def delete_model(self, request, obj):
         with transaction.atomic():
+            lock_active_owners()
             target = Staff.objects.select_for_update().get(pk=obj.pk)
             validate_can_delete_staff(request.user, target)
             super().delete_model(request, target)
 
     def delete_queryset(self, request, queryset):
         with transaction.atomic():
+            lock_active_owners()
             for target in queryset.select_for_update().order_by("pk"):
                 validate_can_delete_staff(request.user, target)
                 target.delete()
