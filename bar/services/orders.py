@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -24,18 +24,13 @@ from bar.services.exceptions import (
     OrderStateError,
     StockDeficit,
 )
+from bar.services.money import FOUR_PLACES, TWO_PLACES, ZERO, quantize
 
-ZERO = Decimal("0")
-TWO_PLACES = Decimal("0.01")
-FOUR_PLACES = Decimal("0.0001")
+
 FINAL_ORDER_STATUSES = frozenset({
     Order.Status.PAID,
     Order.Status.CANCELLED,
 })
-
-
-def _quantize(amount: Decimal, places: Decimal) -> Decimal:
-    return amount.quantize(places, rounding=ROUND_HALF_UP)
 
 
 def _lock_mutable_order(
@@ -329,7 +324,7 @@ def _aggregate_order_requirements(
     required_map: dict[int, Decimal] = {}
     for order_item in order_items:
         for recipe_item in order_item.drink.recipe_items.all():
-            needed = _quantize(
+            needed = quantize(
                 recipe_item.amount * order_item.quantity,
                 TWO_PLACES,
             )
@@ -358,7 +353,7 @@ def _collect_stock_deficits(
                     unit=ingredient.unit,
                     required=required,
                     available=available,
-                    shortfall=_quantize(required - available, TWO_PLACES),
+                    shortfall=quantize(required - available, TWO_PLACES),
                 )
             )
     return deficits
@@ -380,7 +375,7 @@ def _snapshot_order_items(
             ZERO,
         )
         order_item.unit_price_snapshot = order_item.drink.price
-        order_item.unit_cost_snapshot = _quantize(raw_unit_cost, FOUR_PLACES)
+        order_item.unit_cost_snapshot = quantize(raw_unit_cost, FOUR_PLACES)
         total_revenue += order_item.unit_price_snapshot * order_item.quantity
         total_cost += order_item.unit_cost_snapshot * order_item.quantity
 
@@ -389,8 +384,8 @@ def _snapshot_order_items(
         ["unit_price_snapshot", "unit_cost_snapshot"],
     )
     return (
-        _quantize(total_revenue, TWO_PLACES),
-        _quantize(total_cost, TWO_PLACES),
+        quantize(total_revenue, TWO_PLACES),
+        quantize(total_cost, TWO_PLACES),
     )
 
 
@@ -411,8 +406,8 @@ def _deduct_ingredients_and_create_movements(
         required = required_map[ingredient_id]
         available = ingredient.stock_quantity
         deducted = min(available, required)
-        shortfall = _quantize(required - deducted, TWO_PLACES)
-        new_balance = _quantize(available - deducted, TWO_PLACES)
+        shortfall = quantize(required - deducted, TWO_PLACES)
+        new_balance = quantize(available - deducted, TWO_PLACES)
 
         ingredient.stock_quantity = new_balance
         updated_ingredients.append(ingredient)
@@ -423,7 +418,7 @@ def _deduct_ingredients_and_create_movements(
                 quantity_delta=-deducted,
                 balance_after=new_balance,
                 unit_cost=ingredient.cost_per_unit,
-                total_cost=_quantize(
+                total_cost=quantize(
                     deducted * ingredient.cost_per_unit,
                     TWO_PLACES,
                 ),

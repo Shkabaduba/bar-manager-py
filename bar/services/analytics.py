@@ -2,7 +2,7 @@ from collections.abc import Iterable
 import csv
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 import io
 
 from django.core.cache import cache
@@ -20,10 +20,9 @@ from bar.models import (
     StockMovement,
 )
 from bar.services.cache import get_analytics_cache_version
+from bar.services.money import ZERO, round_money
 
-ZERO = Decimal("0")
 HUNDRED = Decimal("100")
-TWO_PLACES = Decimal("0.01")
 VALID_PERIODS = ("today", "7d", "30d")
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 ANALYTICS_CACHE_TTL_SECONDS = 300
@@ -115,12 +114,6 @@ class AnalyticsReport:
     staff_ranking: tuple[StaffRankingMetric, ...]
 
 
-def _round_money(amount: Decimal | None) -> Decimal:
-    if amount is None:
-        return Decimal("0.00")
-    return Decimal(amount).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-
-
 def normalize_period(period: str | None) -> str:
     """Normalize user-supplied period query param into a supported window."""
     if period in VALID_PERIODS:
@@ -152,7 +145,7 @@ def _compute_current_stock_value() -> Decimal:
         output_field=DecimalField(max_digits=16, decimal_places=4),
     )
     total = BarIngredient.objects.aggregate(total=Sum(value_expr))["total"]
-    return _round_money(total)
+    return round_money(total)
 
 
 def _build_daily_series(
@@ -213,10 +206,10 @@ def _build_daily_series(
             DailySeriesPoint(
                 day=current_day,
                 label=current_day.strftime("%d.%m"),
-                revenue=_round_money(order_row.get("revenue")),
-                cogs=_round_money(order_row.get("cogs")),
-                stock_in_cost=_round_money(movement_row.get("stock_in_cost")),
-                loss_cost=_round_money(movement_row.get("loss_cost")),
+                revenue=round_money(order_row.get("revenue")),
+                cogs=round_money(order_row.get("cogs")),
+                stock_in_cost=round_money(movement_row.get("stock_in_cost")),
+                loss_cost=round_money(movement_row.get("loss_cost")),
                 orders_count=order_row.get("orders_count") or 0,
             )
         )
@@ -253,11 +246,11 @@ def _build_top_drinks(
 
     metrics: list[TopDrinkMetric] = []
     for row in rows:
-        revenue = _round_money(row["revenue"])
-        cogs = _round_money(row["cogs"])
-        gross_margin = _round_money(revenue - cogs)
+        revenue = round_money(row["revenue"])
+        cogs = round_money(row["cogs"])
+        gross_margin = round_money(revenue - cogs)
         margin_pct = (
-            _round_money((gross_margin / revenue) * HUNDRED)
+            round_money((gross_margin / revenue) * HUNDRED)
             if revenue > ZERO
             else Decimal("0.00")
         )
@@ -340,9 +333,9 @@ def _build_staff_ranking(
     ranking: list[StaffRankingMetric] = []
     for staff_id, bucket in merged.items():
         orders_closed = int(bucket["orders_closed"])
-        revenue = _round_money(bucket["revenue"])
+        revenue = round_money(bucket["revenue"])
         avg_check = (
-            _round_money(revenue / orders_closed)
+            round_money(revenue / orders_closed)
             if orders_closed > 0
             else Decimal("0.00")
         )
@@ -386,8 +379,8 @@ def get_dashboard_snapshot() -> DashboardSnapshot:
         revenue=Sum("total_revenue_snapshot"),
         cogs=Sum("total_cost_snapshot"),
     )
-    revenue_today = _round_money(today_agg["revenue"])
-    cogs_today = _round_money(today_agg["cogs"])
+    revenue_today = round_money(today_agg["revenue"])
+    cogs_today = round_money(today_agg["cogs"])
 
     from bar.models import BarSupplier
 
@@ -403,7 +396,7 @@ def get_dashboard_snapshot() -> DashboardSnapshot:
         paid_orders_today=today_agg["paid_count"] or 0,
         revenue_today=revenue_today,
         cogs_today=cogs_today,
-        gross_profit_today=_round_money(revenue_today - cogs_today),
+        gross_profit_today=round_money(revenue_today - cogs_today),
         out_of_stock_ingredients=BarIngredient.objects.filter(
             stock_quantity=ZERO
         ).count(),
@@ -477,17 +470,17 @@ def get_analytics_report(period: str | None = "7d") -> AnalyticsReport:
         ),
     )
 
-    revenue = _round_money(order_agg["revenue"])
-    cogs = _round_money(order_agg["cogs"])
-    gross_margin = _round_money(revenue - cogs)
+    revenue = round_money(order_agg["revenue"])
+    cogs = round_money(order_agg["cogs"])
+    gross_margin = round_money(revenue - cogs)
     food_cost_pct = (
-        _round_money((cogs / revenue) * HUNDRED)
+        round_money((cogs / revenue) * HUNDRED)
         if revenue > ZERO
         else Decimal("0.00")
     )
-    writeoff_loss = _round_money(movement_agg["writeoff_loss"])
-    shortage_loss = _round_money(movement_agg["adjustment_shortage_loss"])
-    total_losses = _round_money(writeoff_loss + shortage_loss)
+    writeoff_loss = round_money(movement_agg["writeoff_loss"])
+    shortage_loss = round_money(movement_agg["adjustment_shortage_loss"])
+    total_losses = round_money(writeoff_loss + shortage_loss)
 
     report = AnalyticsReport(
         period=normalized,
@@ -500,17 +493,17 @@ def get_analytics_report(period: str | None = "7d") -> AnalyticsReport:
         cogs=cogs,
         gross_margin=gross_margin,
         food_cost_pct=food_cost_pct,
-        stock_in_cost=_round_money(movement_agg["stock_in_cost"]),
-        stock_out_order_cost=_round_money(
+        stock_in_cost=round_money(movement_agg["stock_in_cost"]),
+        stock_out_order_cost=round_money(
             movement_agg["stock_out_order_cost"]
         ),
         writeoff_loss=writeoff_loss,
         adjustment_shortage_loss=shortage_loss,
-        adjustment_surplus_gain=_round_money(
+        adjustment_surplus_gain=round_money(
             movement_agg["adjustment_surplus_gain"]
         ),
         total_losses=total_losses,
-        net_margin_after_losses=_round_money(gross_margin - total_losses),
+        net_margin_after_losses=round_money(gross_margin - total_losses),
         current_stock_value=_compute_current_stock_value(),
         daily_series=_build_daily_series(
             start_date,

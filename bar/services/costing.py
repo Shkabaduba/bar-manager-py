@@ -4,11 +4,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from enum import StrEnum
 
 from bar.models import BarIngredient, Drink
+from bar.services.money import ZERO, round_money, round_unit_cost
 
-ZERO = Decimal("0")
+
 HUNDRED = Decimal("100")
-TWO_PLACES = Decimal("0.01")
-FOUR_PLACES = Decimal("0.0001")
 OPTIMAL_FOOD_COST_MAX = Decimal("25.00")
 MODERATE_FOOD_COST_MAX = Decimal("35.00")
 LOW_STOCK_PORTIONS_THRESHOLD = 5
@@ -67,14 +66,6 @@ class DrinkCosting:
     max_portions: int | None
     availability_status: AvailabilityStatus
     lines: tuple[IngredientCostLine, ...]
-
-
-def _round_money(amount: Decimal) -> Decimal:
-    return amount.quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-
-
-def _round_unit_cost(amount: Decimal) -> Decimal:
-    return amount.quantize(FOUR_PLACES, rounding=ROUND_HALF_UP)
 
 
 def _classify_food_cost(food_cost_pct: Decimal) -> FoodCostZone:
@@ -143,7 +134,7 @@ def _build_cost_lines(
 
     for line, raw_line_cost, available_portions in raw_entries:
         cost_share_pct = (
-            _round_money((raw_line_cost / raw_total_cost) * HUNDRED)
+            round_money((raw_line_cost / raw_total_cost) * HUNDRED)
             if raw_total_cost > ZERO
             else Decimal("0.00")
         )
@@ -154,7 +145,7 @@ def _build_cost_lines(
                 unit=line.ingredient.unit,
                 amount=line.amount,
                 unit_cost=line.ingredient.cost_per_unit,
-                line_cost=_round_money(raw_line_cost),
+                line_cost=round_money(raw_line_cost),
                 cost_share_pct=cost_share_pct,
                 stock_quantity=line.ingredient.stock_quantity,
                 available_portions=available_portions,
@@ -186,21 +177,21 @@ def calculate_recipe_costing(
         aggregated_lines
     )
 
-    cost_price = _round_money(raw_total_cost)
-    gross_margin = _round_money(price_decimal - cost_price)
+    cost_price = round_money(raw_total_cost)
+    gross_margin = round_money(price_decimal - cost_price)
     food_cost_pct = (
-        _round_money((cost_price / price_decimal) * HUNDRED)
+        round_money((cost_price / price_decimal) * HUNDRED)
         if price_decimal > ZERO
         else Decimal("0.00")
     )
     food_cost_zone = _classify_food_cost(food_cost_pct)
     markup_pct = (
-        _round_money(((price_decimal - cost_price) / cost_price) * HUNDRED)
+        round_money(((price_decimal - cost_price) / cost_price) * HUNDRED)
         if cost_price > ZERO
         else None
     )
     recommended_price = (
-        _round_money((cost_price * HUNDRED) / target_pct_decimal)
+        round_money((cost_price * HUNDRED) / target_pct_decimal)
         if cost_price > ZERO
         else Decimal("0.00")
     )
@@ -218,8 +209,8 @@ def calculate_recipe_costing(
     )
 
     return DrinkCosting(
-        price=_round_money(price_decimal),
-        target_food_cost_pct=_round_money(target_pct_decimal),
+        price=round_money(price_decimal),
+        target_food_cost_pct=round_money(target_pct_decimal),
         cost_price=cost_price,
         gross_margin=gross_margin,
         food_cost_pct=food_cost_pct,
@@ -265,4 +256,4 @@ def calculate_drink_unit_cost(drink: Drink) -> Decimal:
         ),
         ZERO,
     )
-    return _round_unit_cost(raw_total_cost)
+    return round_unit_cost(raw_total_cost)

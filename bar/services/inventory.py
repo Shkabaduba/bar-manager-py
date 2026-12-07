@@ -1,4 +1,4 @@
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 
@@ -10,10 +10,7 @@ from bar.services.exceptions import (
     InvalidQuantityError,
     StockDeficit,
 )
-
-ZERO = Decimal("0")
-TWO_PLACES = Decimal("0.01")
-FOUR_PLACES = Decimal("0.0001")
+from bar.services.money import FOUR_PLACES, TWO_PLACES, ZERO, quantize
 
 
 def _to_decimal(raw_value: Decimal | str | int) -> Decimal:
@@ -21,10 +18,6 @@ def _to_decimal(raw_value: Decimal | str | int) -> Decimal:
         return Decimal(raw_value)
     except (InvalidOperation, TypeError, ValueError) as exc:
         raise InvalidQuantityError("Invalid numeric value.") from exc
-
-
-def _quantize(amount: Decimal, places: Decimal) -> Decimal:
-    return amount.quantize(places, rounding=ROUND_HALF_UP)
 
 
 def _require_reason(reason: str) -> str:
@@ -44,8 +37,8 @@ def record_stock_in(
     ip_address: str | None = None,
 ) -> StockMovement:
     """Receive stock and recalculate weighted average ingredient cost."""
-    in_quantity = _quantize(_to_decimal(quantity), TWO_PLACES)
-    in_unit_cost = _quantize(_to_decimal(unit_cost), FOUR_PLACES)
+    in_quantity = quantize(_to_decimal(quantity), TWO_PLACES)
+    in_unit_cost = quantize(_to_decimal(unit_cost), FOUR_PLACES)
     if in_quantity <= ZERO:
         raise InvalidQuantityError(
             "Stock receipt quantity must be greater than zero."
@@ -59,13 +52,13 @@ def record_stock_in(
         )
         old_quantity = ingredient.stock_quantity
         old_cost = ingredient.cost_per_unit
-        new_quantity = _quantize(old_quantity + in_quantity, TWO_PLACES)
-        new_cost = _quantize(
+        new_quantity = quantize(old_quantity + in_quantity, TWO_PLACES)
+        new_cost = quantize(
             (old_quantity * old_cost + in_quantity * in_unit_cost)
             / new_quantity,
             FOUR_PLACES,
         )
-        total_cost = _quantize(in_quantity * in_unit_cost, TWO_PLACES)
+        total_cost = quantize(in_quantity * in_unit_cost, TWO_PLACES)
 
         ingredient.stock_quantity = new_quantity
         ingredient.cost_per_unit = new_cost
@@ -94,7 +87,7 @@ def record_writeoff(
     ip_address: str | None = None,
 ) -> StockMovement:
     """Deduct spoiled or broken stock and record StockMovement + AuditLog."""
-    writeoff_quantity = _quantize(_to_decimal(quantity), TWO_PLACES)
+    writeoff_quantity = quantize(_to_decimal(quantity), TWO_PLACES)
     if writeoff_quantity <= ZERO:
         raise InvalidQuantityError(
             "Write-off quantity must be greater than zero."
@@ -112,19 +105,19 @@ def record_writeoff(
                 unit=ingredient.unit,
                 required=writeoff_quantity,
                 available=ingredient.stock_quantity,
-                shortfall=_quantize(
+                shortfall=quantize(
                     writeoff_quantity - ingredient.stock_quantity,
                     TWO_PLACES,
                 ),
             )
             raise InsufficientStockError([deficit])
 
-        new_quantity = _quantize(
+        new_quantity = quantize(
             ingredient.stock_quantity - writeoff_quantity,
             TWO_PLACES,
         )
         unit_cost = ingredient.cost_per_unit
-        total_cost = _quantize(writeoff_quantity * unit_cost, TWO_PLACES)
+        total_cost = quantize(writeoff_quantity * unit_cost, TWO_PLACES)
 
         ingredient.stock_quantity = new_quantity
         ingredient.save(update_fields=["stock_quantity"])
@@ -167,7 +160,7 @@ def record_adjustment(
     ip_address: str | None = None,
 ) -> StockMovement:
     """Reconcile counted stock balance and log delta in ledger + audit."""
-    actual_qty = _quantize(_to_decimal(actual_quantity), TWO_PLACES)
+    actual_qty = quantize(_to_decimal(actual_quantity), TWO_PLACES)
     if actual_qty < ZERO:
         raise InvalidQuantityError("Actual stock quantity cannot be negative.")
     clean_reason = _require_reason(reason)
@@ -177,9 +170,9 @@ def record_adjustment(
             pk=ingredient_id
         )
         previous_quantity = ingredient.stock_quantity
-        quantity_delta = _quantize(actual_qty - previous_quantity, TWO_PLACES)
+        quantity_delta = quantize(actual_qty - previous_quantity, TWO_PLACES)
         unit_cost = ingredient.cost_per_unit
-        total_cost = _quantize(abs(quantity_delta) * unit_cost, TWO_PLACES)
+        total_cost = quantize(abs(quantity_delta) * unit_cost, TWO_PLACES)
 
         if quantity_delta != ZERO:
             ingredient.stock_quantity = actual_qty

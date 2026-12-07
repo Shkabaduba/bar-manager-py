@@ -25,6 +25,7 @@ from bar.services.exceptions import (
     OrderAlreadyClosedError,
 )
 from bar.services.orders import (
+    FINAL_ORDER_STATUSES,
     add_order_item,
     cancel_order,
     close_and_pay_order,
@@ -39,11 +40,6 @@ from bar.views.mixins import (
     is_htmx,
     is_htmx_partial,
 )
-
-FINAL_ORDER_STATUSES = frozenset({
-    Order.Status.PAID,
-    Order.Status.CANCELLED,
-})
 
 
 def _parse_optional_int(raw_value: str | None) -> int | None:
