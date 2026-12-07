@@ -1,4 +1,5 @@
 from decimal import Decimal
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,7 +23,6 @@ from bar.services.costing import calculate_drinks_costing_map
 from bar.services.exceptions import (
     BarServiceError,
     InsufficientStockError,
-    OrderAlreadyClosedError,
 )
 from bar.services.orders import (
     FINAL_ORDER_STATUSES,
@@ -42,13 +42,33 @@ from bar.views.mixins import (
 )
 
 
-def _parse_optional_int(raw_value: str | None) -> int | None:
+def _parse_optional_int(
+        raw_value: str | None,
+        *,
+        error_message: str | None = None,
+) -> int | None:
     if raw_value is None:
         return None
     stripped = str(raw_value).strip()
     if not stripped:
         return None
-    return int(stripped)
+    try:
+        return int(stripped)
+    except ValueError as exc:
+        raise BarServiceError(
+            error_message or _("Invalid order version.")
+        ) from exc
+
+
+def _parse_required_int(
+        raw_value: str | None,
+        *,
+        error_message: str,
+) -> int:
+    value = _parse_optional_int(raw_value, error_message=error_message)
+    if value is None:
+        raise BarServiceError(error_message)
+    return value
 
 
 def _order_detail_queryset():
@@ -158,6 +178,84 @@ def _render_order_pos_htmx(
         level=toast_level,
         message=toast_message,
     )
+
+
+def _pos_response(
+        request,
+        pk: int,
+        *,
+        level: str,
+        message: str,
+        include_kpi_oob: bool = False,
+        flash_message: bool = True,
+) -> HttpResponse:
+    if is_htmx_partial(request):
+        return _render_order_pos_htmx(
+            request,
+            pk,
+            toast_message=message,
+            toast_level=level,
+            include_kpi_oob=include_kpi_oob,
+        )
+    if flash_message:
+        getattr(messages, level)(request, message)
+    return redirect("bar:order-detail", pk=pk)
+
+
+def _render_pos_error_page(
+        request,
+        pk: int,
+        *,
+        level: str,
+        message: str,
+        status: int,
+        deficits=None,
+        force_close_form: OrderForceCloseForm | None = None,
+) -> HttpResponse:
+    if is_htmx_partial(request):
+        return _render_order_pos_htmx(
+            request,
+            pk,
+            toast_level=level,
+            toast_message=message,
+            deficits=deficits,
+            force_close_form=force_close_form,
+            status=status,
+        )
+    order = get_object_or_404(_order_detail_queryset(), pk=pk)
+    getattr(messages, level)(request, message)
+    context = _build_order_pos_context(
+        order,
+        actor=request.user,
+        deficits=deficits,
+        force_close_form=force_close_form,
+    )
+    response = render(request, "bar/order_detail.html", context, status=status)
+    if is_htmx(request):
+        return add_htmx_toast(response, level=level, message=message)
+    return response
+
+
+def pos_action(view_func):
+
+    @login_required
+    @require_POST
+    @wraps(view_func)
+    def wrapper(request, pk, *args, **kwargs):
+        try:
+            return view_func(request, pk, *args, **kwargs)
+        except (Order.DoesNotExist, Drink.DoesNotExist) as exc:
+            raise Http404("Order or drink not found") from exc
+        except PermissionDenied as exc:
+            return htmx_forbidden_response(request, str(exc))
+        except BarServiceError as exc:
+            return _pos_response(
+                request,
+                pk,
+                level="error",
+                message=str(exc),
+            )
+    return wrapper
 
 
 class OrderListView(
@@ -281,276 +379,154 @@ class OrderDetailView(LoginRequiredMixin, generic.DetailView):
         return context
 
 
-@login_required
-@require_POST
+@pos_action
 def toggle_assign_order(request, pk):
     """Claim or release an order for the current bartender."""
-    htmx_partial = is_htmx_partial(request)
-    try:
-        _order, outcome = toggle_assign_order_service(
-            order_id=pk,
-            actor=request.user,
-        )
-    except Order.DoesNotExist as exc:
-        raise Http404("Order not found.") from exc
-    except OrderAlreadyClosedError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-        return redirect("bar:order-detail", pk=pk)
-
+    _order, outcome = toggle_assign_order_service(
+        order_id=pk,
+        actor=request.user,
+    )
     if outcome == "taken_by_other":
-        warning_text = _("Order has been assigned by other Bartender")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="warning",
-                toast_message=warning_text,
-            )
-        messages.warning(request, warning_text)
-    elif htmx_partial:
-        toast_text = (
-            _("Order #%(order_id)s assigned to you.") % {"order_id": pk}
-            if outcome == "assigned"
-            else _("Order #%(order_id)s released.") % {"order_id": pk}
-        )
-        return _render_order_pos_htmx(
+        return _pos_response(
             request,
             pk,
-            toast_level="success",
-            toast_message=toast_text,
+            level="warning",
+            message=_("Order has been assigned by other Bartender"),
         )
-    return redirect("bar:order-detail", pk=pk)
+    toast_text = (
+        _("Order #%(order_id)s assigned to you.") % {"order_id": pk}
+        if outcome == "assigned"
+        else _("Order #%(order_id)s released.") % {"order_id": pk}
+    )
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=toast_text,
+        flash_message=False,
+    )
 
 
-@login_required
-@require_POST
+@pos_action
 def order_add_item(request, pk):
     """Increment or add a drink line inside a mutable order."""
-    htmx_partial = is_htmx_partial(request)
-    try:
-        drink_id = int(request.POST.get("drink_id", ""))
-        delta = _parse_optional_int(request.POST.get("delta")) or 1
-        expected_version = _parse_optional_int(
-            request.POST.get("expected_version")
-        )
-    except ValueError:
-        error_text = _("Invalid drink or quantity parameter.")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=error_text,
+    param_error = _("Invalid drink or quantity parameter.")
+    drink_id = _parse_required_int(
+        request.POST.get("drink_id"),
+        error_message=param_error,
+    )
+    delta = (
+            _parse_optional_int(
+                request.POST.get("delta"),
+                error_message=param_error,
             )
-        messages.error(request, error_text)
-        return redirect("bar:order-detail", pk=pk)
+            or 1
+    )
+    expected_version = _parse_optional_int(
+        request.POST.get("expected_version"),
+        error_message=param_error,
+    )
 
-    try:
-        add_order_item(
-            order_id=pk,
-            drink_id=drink_id,
-            delta=delta,
-            actor=request.user,
-            expected_version=expected_version,
-        )
-    except (Order.DoesNotExist, Drink.DoesNotExist) as exc:
-        raise Http404("Order or drink not found.") from exc
-    except PermissionDenied as exc:
-        return htmx_forbidden_response(request, str(exc))
-    except BarServiceError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-    else:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="success",
-                toast_message=_("Order item updated."),
-            )
-    return redirect("bar:order-detail", pk=pk)
+    add_order_item(
+        order_id=pk,
+        drink_id=drink_id,
+        delta=delta,
+        actor=request.user,
+        expected_version=expected_version,
+    )
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=_("Order item updated."),
+        flash_message=False,
+    )
 
 
-@login_required
-@require_POST
+@pos_action
 def order_set_item(request, pk, drink_id):
     """Set exact drink quantity inside a mutable order."""
-    htmx_partial = is_htmx_partial(request)
-    try:
-        quantity = int(request.POST.get("quantity", ""))
-        expected_version = _parse_optional_int(
-            request.POST.get("expected_version")
-        )
-    except ValueError:
-        error_text = _("Invalid quantity parameter.")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=error_text,
-            )
-        messages.error(request, error_text)
-        return redirect("bar:order-detail", pk=pk)
+    param_error = _("Invalid quantity parameter.")
+    quantity = _parse_required_int(
+        request.POST.get("quantity"),
+        error_message=param_error,
+    )
+    expected_version = _parse_optional_int(
+        request.POST.get("expected_version"),
+        error_message=param_error,
+    )
 
-    try:
-        set_order_item(
-            order_id=pk,
-            drink_id=drink_id,
-            quantity=quantity,
-            actor=request.user,
-            expected_version=expected_version,
-        )
-    except (Order.DoesNotExist, Drink.DoesNotExist) as exc:
-        raise Http404("Order or drink not found.") from exc
-    except PermissionDenied as exc:
-        return htmx_forbidden_response(request, str(exc))
-    except BarServiceError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-    else:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="success",
-                toast_message=_("Order quantity updated."),
-            )
-    return redirect("bar:order-detail", pk=pk)
+    set_order_item(
+        order_id=pk,
+        drink_id=drink_id,
+        quantity=quantity,
+        actor=request.user,
+        expected_version=expected_version,
+    )
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=_("Order quantity updated."),
+        flash_message=False,
+    )
 
 
-@login_required
-@require_POST
+@pos_action
 def order_remove_item(request, pk, drink_id):
     """Remove a drink line from a mutable order."""
-    htmx_partial = is_htmx_partial(request)
-    try:
-        expected_version = _parse_optional_int(
-            request.POST.get("expected_version")
-        )
-    except ValueError:
-        error_text = _("Invalid order version.")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=error_text,
-            )
-        messages.error(request, error_text)
-        return redirect("bar:order-detail", pk=pk)
 
-    try:
-        remove_order_item(
-            order_id=pk,
-            drink_id=drink_id,
-            actor=request.user,
-            expected_version=expected_version,
-        )
-    except Order.DoesNotExist as exc:
-        raise Http404("Order not found.") from exc
-    except PermissionDenied as exc:
-        return htmx_forbidden_response(request, str(exc))
-    except BarServiceError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-    else:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="success",
-                toast_message=_("Item removed from order."),
-            )
-    return redirect("bar:order-detail", pk=pk)
+    expected_version = _parse_optional_int(
+        request.POST.get("expected_version")
+    )
+
+    remove_order_item(
+        order_id=pk,
+        drink_id=drink_id,
+        actor=request.user,
+        expected_version=expected_version,
+    )
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=_("Item removed from order."),
+        flash_message=False,
+    )
 
 
-@login_required
-@require_POST
+@pos_action
 def order_pay(request, pk):
     """Close and pay an order with strict stop-list or manager override."""
-    htmx_partial = is_htmx_partial(request)
+
+    expected_version = _parse_optional_int(
+        request.POST.get("expected_version")
+    )
     force_override = request.POST.get("force_override") in (
         "1",
         "true",
         "True",
         "on",
     )
-    try:
-        expected_version = _parse_optional_int(
-            request.POST.get("expected_version")
-        )
-    except ValueError:
-        error_text = _("Invalid order version.")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=error_text,
-            )
-        messages.error(request, error_text)
-        return redirect("bar:order-detail", pk=pk)
 
     override_reason = ""
     if force_override:
         if not request.user.can_force_close:
-            return htmx_forbidden_response(
-                request,
+            raise PermissionDenied(
                 _(
                     "Only managers and owners can force-close orders "
                     "with deficits."
-                ),
+                )
             )
         force_form = OrderForceCloseForm(request.POST)
         if not force_form.is_valid():
-            reason_error = _("Please provide a valid override reason.")
-            if htmx_partial:
-                return _render_order_pos_htmx(
-                    request,
-                    pk,
-                    toast_level="error",
-                    toast_message=reason_error,
-                    force_close_form=force_form,
-                    status=400,
-                )
-            order = get_object_or_404(_order_detail_queryset(), pk=pk)
-            messages.error(request, reason_error)
-            context = _build_order_pos_context(
-                order,
-                actor=request.user,
-                force_close_form=force_form,
-            )
-            return render(
+            return _render_pos_error_page(
                 request,
-                "bar/order_detail.html",
-                context,
+                pk,
+                level="error",
+                message=_("Please provide a valid override reason."),
                 status=400,
+                force_close_form=force_form,
             )
         override_reason = force_form.cleaned_data["override_reason"]
         if force_form.cleaned_data.get("expected_version") is not None:
@@ -565,119 +541,46 @@ def order_pay(request, pk):
             expected_version=expected_version,
             ip_address=get_client_ip(request),
         )
-    except Order.DoesNotExist as exc:
-        raise Http404("Order not found.") from exc
-    except PermissionDenied as exc:
-        return htmx_forbidden_response(request, str(exc))
     except InsufficientStockError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="warning",
-                toast_message=str(exc),
-                deficits=exc.deficits,
-                status=409,
-            )
-        order = get_object_or_404(_order_detail_queryset(), pk=pk)
-        messages.warning(request, str(exc))
-        context = _build_order_pos_context(
-            order,
-            actor=request.user,
-            deficits=exc.deficits,
-        )
-        response = render(
-            request,
-            "bar/order_detail.html",
-            context,
-            status=409,
-        )
-        if is_htmx(request):
-            return add_htmx_toast(
-                response,
-                level="warning",
-                message=str(exc),
-            )
-        return response
-    except BarServiceError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-        return redirect("bar:order-detail", pk=pk)
-
-    success_message = _("Order #%(order_id)s paid and stock deducted.") % {
-        "order_id": pk
-    }
-    if htmx_partial:
-        return _render_order_pos_htmx(
+        return _render_pos_error_page(
             request,
             pk,
-            toast_level="success",
-            toast_message=success_message,
-            include_kpi_oob=True,
+            level="warning",
+            message=str(exc),
+            status=409,
+            deficits=exc.deficits,
         )
-    messages.success(request, success_message)
-    return redirect("bar:order-detail", pk=pk)
+
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=_("Order #%(order_id)s paid and stock deducted.") % {
+            "order_id": pk
+        },
+        include_kpi_oob=True,
+    )
 
 
-@login_required
-@require_POST
+@pos_action
 def order_cancel(request, pk):
     """Cancel an unpaid order and record the cancellation in AuditLog."""
-    htmx_partial = is_htmx_partial(request)
-    try:
-        expected_version = _parse_optional_int(
-            request.POST.get("expected_version")
-        )
-    except ValueError:
-        error_text = _("Invalid order version.")
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=error_text,
-            )
-        messages.error(request, error_text)
-        return redirect("bar:order-detail", pk=pk)
 
-    try:
-        cancel_order(
-            order_id=pk,
-            actor=request.user,
-            reason=request.POST.get("reason", ""),
-            expected_version=expected_version,
-            ip_address=get_client_ip(request),
-        )
-    except Order.DoesNotExist as exc:
-        raise Http404("Order not found.") from exc
-    except PermissionDenied as exc:
-        return htmx_forbidden_response(request, str(exc))
-    except BarServiceError as exc:
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="error",
-                toast_message=str(exc),
-            )
-        messages.error(request, str(exc))
-    else:
-        success_message = _("Order #%(order_id)s cancelled.") % {
-            "order_id": pk
-        }
-        if htmx_partial:
-            return _render_order_pos_htmx(
-                request,
-                pk,
-                toast_level="success",
-                toast_message=success_message,
-                include_kpi_oob=True,
-            )
-        messages.success(request, success_message)
-    return redirect("bar:order-detail", pk=pk)
+    expected_version = _parse_optional_int(
+        request.POST.get("expected_version")
+    )
+
+    cancel_order(
+        order_id=pk,
+        actor=request.user,
+        reason=request.POST.get("reason", ""),
+        expected_version=expected_version,
+        ip_address=get_client_ip(request),
+    )
+    return _pos_response(
+        request,
+        pk,
+        level="success",
+        message=_("Order #%(order_id)s cancelled.") % {"order_id": pk},
+        include_kpi_oob=True,
+    )
