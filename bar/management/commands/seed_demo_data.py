@@ -10,7 +10,6 @@ from bar.models import (
     DrinkIngredient,
     DrinksCategory,
 )
-from bar.permissions import sync_staff_group
 from bar.services.inventory import record_stock_in
 
 DEMO_USERS = (
@@ -202,7 +201,6 @@ class Command(BaseCommand):
             if created:
                 staff_member.set_password(spec["password"])
                 staff_member.save(update_fields=["password"])
-            sync_staff_group(staff_member)
             users_by_name[spec["username"]] = staff_member
 
         owner = users_by_name["owner"]

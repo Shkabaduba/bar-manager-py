@@ -23,8 +23,7 @@ from bar.admin import (
     StockMovementAdmin,
 )
 from bar.forms import (
-    BarIngredientCreateForm,
-    BarIngredientUpdateForm,
+    BarIngredientForm,
     StaffCreationForm,
     StaffUpdateForm,
     DrinkIngredientFormSet,
@@ -811,7 +810,7 @@ class FormsAdminAndCommandsTests(TestCase):
             },
         )
         self.assertFalse(zero_formset.is_valid())
-        self.assertIn("amount", zero_formset.forms[0].errors)
+        self.assertIn("__all__", zero_formset.forms[0].errors)
 
         valid_formset = DrinkIngredientFormSet(
             instance=drink,
@@ -829,11 +828,11 @@ class FormsAdminAndCommandsTests(TestCase):
         self.assertEqual(drink.recipe_items.count(), 1)
 
     def test_inventory_forms_validate_and_exclude_direct_stock_edit(self):
-        self.assertNotIn("stock_quantity", BarIngredientCreateForm.Meta.fields)
-        self.assertNotIn("stock_quantity", BarIngredientUpdateForm.Meta.fields)
-        self.assertNotIn("cost_per_unit", BarIngredientUpdateForm.Meta.fields)
+        self.assertNotIn("stock_quantity", BarIngredientForm.Meta.fields)
+        self.assertNotIn("stock_quantity", BarIngredientForm.Meta.fields)
+        self.assertNotIn("cost_per_unit", BarIngredientForm.Meta.fields)
 
-        update_form = BarIngredientUpdateForm(
+        update_form = BarIngredientForm(
             instance=self.ingredient,
             data={
                 "name": "Updated Gin",
@@ -843,7 +842,7 @@ class FormsAdminAndCommandsTests(TestCase):
             },
         )
         self.assertFalse(update_form.is_valid())
-        self.assertIn("min_stock_threshold", update_form.errors)
+        self.assertIn("__all__", update_form.errors)
 
         stock_in = StockInForm(
             data={
@@ -1058,8 +1057,6 @@ class FormsAdminAndCommandsTests(TestCase):
 
         gin = BarIngredient.objects.get(name="London Dry Gin")
         self.assertEqual(gin.stock_quantity, Decimal("2000.00"))
-        owner = Staff.objects.get(username="owner")
-        self.assertTrue(owner.groups.filter(name="Owners").exists())
 
         output_second = io.StringIO()
         call_command("seed_demo_data", stdout=output_second)

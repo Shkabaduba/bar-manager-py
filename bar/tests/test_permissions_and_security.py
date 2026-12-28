@@ -373,9 +373,6 @@ class RBACPermissionsTests(TestCase):
         created_user = Staff.objects.get(username="new_staff_member")
         self.assertEqual(created_user.role, Staff.Role.BARTENDER)
         self.assertTrue(
-            created_user.groups.filter(name="Bartenders").exists()
-        )
-        self.assertTrue(
             AuditLog.objects.filter(
                 action="STAFF_CREATED",
                 target_id=str(created_user.pk),
@@ -393,11 +390,6 @@ class RBACPermissionsTests(TestCase):
 
         created_user.refresh_from_db()
         self.assertEqual(created_user.role, Staff.Role.MANAGER)
-        self.assertTrue(created_user.groups.filter(name="Managers").exists())
-        self.assertFalse(
-            created_user.groups.filter(name="Bartenders").exists()
-        )
-        self.assertTrue(Group.objects.filter(name="Managers").exists())
         self.assertTrue(
             AuditLog.objects.filter(
                 action="STAFF_ROLE_UPDATED",

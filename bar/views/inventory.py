@@ -8,8 +8,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views import generic
 
 from bar.forms import (
-    BarIngredientCreateForm,
-    BarIngredientUpdateForm,
+    BarIngredientForm,
     BarSupplierForm,
     IngredientSearchForm,
     StockAdjustmentForm,
@@ -122,6 +121,7 @@ class IngredientFormMixin(
     AnalyticsCacheInvalidationMixin,
     IngredientCrudMixin,
 ):
+    form_class = BarIngredientForm
     template_name = "bar/ingredient_form.html"
     oob_table_template = "bar/partials/ingredient_table.html"
     oob_target_id = "ingredient-list-region"
@@ -134,12 +134,10 @@ class IngredientFormMixin(
 
 
 class BarIngredientCreateView(IngredientFormMixin, generic.CreateView):
-    form_class = BarIngredientCreateForm
     drawer_title = _("Create Ingredient")
 
 
 class BarIngredientUpdateView(IngredientFormMixin, generic.UpdateView):
-    form_class = BarIngredientUpdateForm
     drawer_title = _("Update Ingredient")
 
 

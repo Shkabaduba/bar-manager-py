@@ -2,7 +2,6 @@ from functools import wraps
 import json
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.models import Group
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.db.models import Q
@@ -20,11 +19,6 @@ ALL_ROLES = (
     Staff.Role.BARTENDER,
 )
 
-ROLE_GROUP_NAMES = {
-    Staff.Role.OWNER: "Owners",
-    Staff.Role.MANAGER: "Managers",
-    Staff.Role.BARTENDER: "Bartenders",
-}
 
 DEFAULT_DENIED_MESSAGE = _(
     "You do not have permission to perform this action."
@@ -102,20 +96,6 @@ def role_required(*allowed_roles, message: str | None = None):
         return wrapped_view
 
     return decorator
-
-
-def sync_staff_group(staff: Staff) -> Group:
-    """Ensure bartender belongs only to the Django Group matching its role."""
-    group_name = ROLE_GROUP_NAMES.get(staff.role, "Bartenders")
-    target_group, _ = Group.objects.get_or_create(name=group_name)
-    other_group_names = [
-        name for name in ROLE_GROUP_NAMES.values() if name != group_name
-    ]
-    staff.groups.remove(
-        *Group.objects.filter(name__in=other_group_names)
-    )
-    staff.groups.add(target_group)
-    return target_group
 
 
 def lock_active_owners() -> list[int]:

@@ -22,7 +22,6 @@ from bar.models import (
     StockMovement,
 )
 from bar.permissions import (
-    sync_staff_group,
     StaffActionNotAllowedError,
     count_active_owners,
     lock_active_owners,
@@ -119,10 +118,6 @@ class StaffAdmin(UserAdmin, ModelAdmin):
             },
         ),
     )
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        sync_staff_group(form.instance)
 
     def get_readonly_fields(self, request, obj=None):
         readonly = list(super().get_readonly_fields(request, obj))

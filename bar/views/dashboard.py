@@ -14,6 +14,5 @@ def index(request):
         "num_categories": snapshot.num_categories,
         "active_orders": snapshot.active_orders,
         "out_of_stock_ingredients": snapshot.out_of_stock_ingredients,
-        "num_visits": request.session.get("num_visits", 1),
     }
     return render(request, "bar/index.html", context=context)

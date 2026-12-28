@@ -22,7 +22,6 @@ from bar.permissions import (
     StaffActionNotAllowedError,
     htmx_forbidden_response,
     lock_active_owners,
-    sync_staff_group,
     validate_can_change_role,
     validate_can_delete_staff,
 )
@@ -90,7 +89,6 @@ class StaffCreateView(StaffCrudMixin, generic.CreateView):
     def form_valid(self, form):
         with transaction.atomic():
             response = super().form_valid(form)
-            sync_staff_group(self.object)
             AuditLog.objects.create(
                 actor=self.request.user,
                 action="STAFF_CREATED",
@@ -125,7 +123,6 @@ class StaffUpdateView(StaffCrudMixin, generic.UpdateView):
                 return htmx_forbidden_response(self.request, str(exc))
 
             response = super().form_valid(form)
-            sync_staff_group(self.object)
             if previous_role != new_role:
                 AuditLog.objects.create(
                     actor=self.request.user,
