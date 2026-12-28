@@ -6,7 +6,14 @@ from decimal import Decimal
 import io
 
 from django.core.cache import cache
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
+from django.db.models import (
+    Count,
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    Q,
+    Sum,
+)
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -18,6 +25,7 @@ from bar.models import (
     Order,
     OrderItem,
     StockMovement,
+    BarSupplier,
 )
 from bar.services.cache import get_analytics_cache_version
 from bar.services.money import ZERO, round_money
@@ -382,7 +390,6 @@ def get_dashboard_snapshot() -> DashboardSnapshot:
     revenue_today = round_money(today_agg["revenue"])
     cogs_today = round_money(today_agg["cogs"])
 
-    from bar.models import BarSupplier
 
     snapshot = DashboardSnapshot(
         num_drinks=Drink.objects.count(),

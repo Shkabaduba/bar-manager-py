@@ -34,7 +34,6 @@ def record_stock_in(
     unit_cost: Decimal,
     performed_by: Staff | None = None,
     reason: str = "",
-    ip_address: str | None = None,
 ) -> StockMovement:
     """Receive stock and recalculate weighted average ingredient cost."""
     in_quantity = quantize(_to_decimal(quantity), TWO_PLACES)

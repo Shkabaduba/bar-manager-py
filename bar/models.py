@@ -288,7 +288,6 @@ class Order(models.Model):
         default=Status.OPEN,
         db_index=True,
     )
-    is_paid = models.BooleanField(default=False)
     version = models.PositiveIntegerField(default=1)
     paid_at = models.DateTimeField(null=True, blank=True)
     bartender = models.ForeignKey(
@@ -363,6 +362,9 @@ class Order(models.Model):
                 name="bar_order_paid_at_idx",
             ),
         ]
+    @property
+    def is_paid(self) -> bool:
+        return self.status == self.Status.PAID
 
     def __str__(self):
         return f"Order #{self.id} (Table {self.table_number})"

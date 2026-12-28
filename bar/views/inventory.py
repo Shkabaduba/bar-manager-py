@@ -296,7 +296,6 @@ def stock_in_view(request):
             unit_cost=cleaned["unit_cost"],
             performed_by=request.user,
             reason=cleaned.get("reason", ""),
-            ip_address=get_client_ip(request),
         ),
         success_prefix="Stock in recorded for",
     )

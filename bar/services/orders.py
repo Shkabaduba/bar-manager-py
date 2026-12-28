@@ -129,7 +129,6 @@ def create_order(
             table_number=table_number,
             bartender=bartender,
             status=initial_status,
-            is_paid=False,
             version=1,
         )
         schedule_analytics_cache_invalidation()
@@ -499,7 +498,6 @@ def close_and_pay_order(
             )
 
         order.status = Order.Status.PAID
-        order.is_paid = True
         order.paid_at = timezone.now()
         order.closed_by = actor
         order.total_revenue_snapshot = total_revenue
@@ -507,7 +505,6 @@ def close_and_pay_order(
         order.version += 1
         order_update_fields = [
             "status",
-            "is_paid",
             "paid_at",
             "closed_by",
             "total_revenue_snapshot",

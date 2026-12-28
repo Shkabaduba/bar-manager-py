@@ -10,34 +10,6 @@ logger = logging.getLogger(__name__)
 
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-DEFAULT_CSP_POLICY = (
-    "default-src 'self'; "
-    "script-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com data:; "
-    "img-src 'self' data: blob:; "
-    "connect-src 'self'; "
-    "frame-ancestors 'none'; "
-    "base-uri 'self'; "
-    "form-action 'self'"
-)
-
-DEFAULT_ADMIN_CSP_POLICY = (
-    "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com data:; "
-    "img-src 'self' data: blob:; "
-    "connect-src 'self'; "
-    "frame-ancestors 'none'; "
-    "base-uri 'self'; "
-    "form-action 'self'"
-)
-
-DEFAULT_PERMISSIONS_POLICY = (
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-)
-
 
 def get_client_ip(request) -> str:
     """Return client IP, using rightmost trusted proxy hop when enabled."""
@@ -109,22 +81,10 @@ class SecurityHeadersMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         if request.path.startswith("/admin/"):
-            csp_policy = getattr(
-                settings,
-                "SECURITY_ADMIN_CSP_POLICY",
-                DEFAULT_ADMIN_CSP_POLICY,
-            )
+            csp_policy = settings.SECURITY_ADMIN_CSP_POLICY
         else:
-            csp_policy = getattr(
-                settings,
-                "SECURITY_CSP_POLICY",
-                DEFAULT_CSP_POLICY,
-            )
-        permissions_policy = getattr(
-            settings,
-            "SECURITY_PERMISSIONS_POLICY",
-            DEFAULT_PERMISSIONS_POLICY,
-        )
+            csp_policy = settings.SECURITY_CSP_POLICY
+        permissions_policy = settings.SECURITY_PERMISSIONS_POLICY
         referrer_policy = (
             getattr(settings, "SECURE_REFERRER_POLICY", None) or "same-origin"
         )

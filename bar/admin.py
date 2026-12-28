@@ -272,7 +272,7 @@ class OrderAdmin(ReadOnlyLedgerAdmin):
         "paid_at",
         "created_at",
     )
-    list_filter = ("status", "is_paid", "created_at")
+    list_filter = ("status", "created_at")
     search_fields = ("table_number", "bartender__username")
     readonly_fields = (
         "table_number",
