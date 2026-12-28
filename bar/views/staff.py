@@ -143,10 +143,10 @@ class StaffUpdateView(StaffCrudMixin, generic.UpdateView):
         return response
 
 
-class StaffDeleteView(StaffCrudMixin, generic.DeleteView):
+class StaffDeleteView(StaffCrudMixin, generic.DetailView):
     template_name = "bar/staff_confirm_delete.html"
 
-    def form_valid(self, form):
+    def post(self, request, *args, **kwargs):
         target_pk = self.get_object().pk
         with transaction.atomic():
             lock_active_owners()
@@ -155,15 +155,19 @@ class StaffDeleteView(StaffCrudMixin, generic.DeleteView):
                 validate_can_delete_staff(self.request.user, target)
             except StaffActionNotAllowedError as exc:
                 messages.error(self.request, str(exc))
+                if not target.is_active:
+                    messages.info(request, "Staff member is already inactive.")
+                    return redirect(self.success_url)
                 return htmx_forbidden_response(self.request, str(exc))
 
             deleted_id = str(target.pk)
             deleted_username = target.username
             deleted_role = target.role
-            target.delete()
+            target.is_active = False
+            target.save(update_fields=["is_active"])
             AuditLog.objects.create(
                 actor=self.request.user,
-                action="STAFF_DELETED",
+                action="STAFF_DEACTIVATED",
                 target_model="Staff",
                 target_id=deleted_id,
                 metadata={

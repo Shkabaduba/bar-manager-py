@@ -19,6 +19,9 @@
         {% else %}
           <span class="badge badge-role-bartender">{{ staff.get_role_display }}</span>
         {% endif %}
+        {% if not staff.is_active %}
+          <span class="badge badge-error">{% trans "Inactive" %}</span>
+        {% endif %}
       </p>
     </div>
     <div class="inline-actions">
@@ -26,9 +29,11 @@
         <a href="{% url 'bar:staff-update' staff.id %}" class="btn btn-info btn-sm">
           {% trans "Update Role & ID" %}
         </a>
-        <a href="{% url 'bar:staff-delete' staff.id %}" class="btn btn-error btn-sm">
-          {% trans "Delete" %}
-        </a>
+        {% if staff.is_active and staff != user %}
+            <a href="{% url 'bar:staff-delete' staff.id %}" class="btn btn-error btn-sm">
+              {% trans "Deactivate" %}
+            </a>
+          {% endif %}
       {% endif %}
       <a href="{% url 'bar:staff-list' %}" class="btn btn-outline btn-sm">
         ← {% trans "Back to Bartenders" %}

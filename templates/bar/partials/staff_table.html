@@ -24,6 +24,9 @@
                 {% if member == user %}
                   <span class="badge badge-primary">{% trans "Me" %}</span>
                 {% endif %}
+                {% if not member.is_active %}
+                  <span class="badge badge-error">{% trans "Inactive" %}</span>
+                {% endif %}
               </td>
               <td>
                 {% if member.is_owner %}

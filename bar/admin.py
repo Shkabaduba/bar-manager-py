@@ -166,14 +166,19 @@ class StaffAdmin(UserAdmin, ModelAdmin):
             lock_active_owners()
             target = Staff.objects.select_for_update().get(pk=obj.pk)
             validate_can_delete_staff(request.user, target)
-            super().delete_model(request, target)
+            target.is_active = False
+            target.save(update_fields=["is_active"])
 
     def delete_queryset(self, request, queryset):
         with transaction.atomic():
             lock_active_owners()
             for target in queryset.select_for_update().order_by("pk"):
                 validate_can_delete_staff(request.user, target)
-                target.delete()
+                target.is_active = False
+                target.save(update_fields=["is_active"])
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(BarSupplier)

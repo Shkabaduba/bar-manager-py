@@ -438,12 +438,11 @@ class RBACPermissionsTests(TestCase):
             reverse("bar:staff-delete", args=[second_owner.pk])
         )
         self.assertEqual(delete_second_response.status_code, 302)
-        self.assertFalse(
-            Staff.objects.filter(pk=second_owner.pk).exists()
-        )
+        second_owner.refresh_from_db()
+        self.assertFalse(second_owner.is_active)
         self.assertTrue(
             AuditLog.objects.filter(
-                action="STAFF_DELETED",
+                action="STAFF_DEACTIVATED",
                 target_id=str(second_owner.pk),
             ).exists()
         )

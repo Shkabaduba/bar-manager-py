@@ -37,7 +37,7 @@ class StaffActionNotAllowedError(Exception):
 
 def user_has_role(user, allowed_roles) -> bool:
     """Return True if user is superuser or has one of allowed_roles."""
-    if not user or not user.is_authenticated:
+    if not user or not user.is_authenticated or not user.is_active:
         return False
     if user.is_superuser:
         return True
@@ -144,10 +144,12 @@ def validate_can_delete_staff(
 ) -> None:
     """Prevent self-deletion and deletion of the last active owner."""
     if actor.pk == target.pk:
-        raise StaffActionNotAllowedError("You cannot delete your own account.")
+        raise StaffActionNotAllowedError(
+            "You cannot deactivate your own account."
+        )
     if target.is_owner and count_active_owners(exclude_pk=target.pk) == 0:
         raise StaffActionNotAllowedError(
-            "Cannot delete the last active owner."
+            "Cannot deactivate the last active owner."
         )
 
 

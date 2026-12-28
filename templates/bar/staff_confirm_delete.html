@@ -3,14 +3,14 @@
 
 {% block content %}
   <div class="confirm-delete-card">
-    <h1>{% trans "Delete Staff Member" %}</h1>
+    <h1>{% trans "Deactivate Staff Member" %}</h1>
     <p class="page-subtitle mb-6">
-      {% blocktrans with username=staff.username %}Are you sure you want to delete staff account <strong>{{ username }}</strong>?{% endblocktrans %}
+      {% blocktrans with username=staff.username %}Are you sure you want to deactivate staff account <strong>{{ username }}</strong>?{% endblocktrans %}
     </p>
 
     <form action="" method="post" class="inline-actions">
       {% csrf_token %}
-      <button type="submit" class="btn btn-error">{% trans "Yes, delete" %}</button>
+      <button type="submit" class="btn btn-error">{% trans "Yes, deactivate" %}</button>
       <a href="{% url 'bar:staff-detail' staff.id %}" class="btn btn-outline">{% trans "Cancel" %}</a>
     </form>
   </div>
