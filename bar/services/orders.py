@@ -53,6 +53,7 @@ def _upsert_or_delete_order_item(
     order: Order,
     drink_id: int,
     new_quantity: int,
+    existing_qty: int | None = None,
 ) -> OrderItem | None:
     if new_quantity <= 0:
         deleted_count, _ = OrderItem.objects.filter(
@@ -68,12 +69,13 @@ def _upsert_or_delete_order_item(
     drink = Drink.objects.prefetch_related("recipe_items__ingredient").get(
         pk=drink_id
     )
-    existing_qty = (
-        OrderItem.objects.filter(order=order, drink=drink)
-        .values_list("quantity", flat=True)
-        .first()
-        or 0
-    )
+    if existing_qty is None:
+        existing_qty = (
+                OrderItem.objects.filter(order=order, drink=drink)
+                .values_list("quantity", flat=True)
+                .first()
+                or 0
+        )
     if not drink.is_active and new_quantity > existing_qty:
         raise OrderStateError(
             f"Drink '{drink.name}' is inactive and cannot be ordered."
@@ -182,15 +184,17 @@ def add_order_item(
             expected_version=expected_version,
         )
         _validate_item_mutation_permissions(order, actor)
-        existing = OrderItem.objects.filter(
-            order=order,
-            drink_id=drink_id,
-        ).first()
-        current_quantity = existing.quantity if existing else 0
+        current_quantity = (
+                OrderItem.objects.filter(order=order, drink_id=drink_id)
+                .values_list("quantity", flat=True)
+                .first()
+                or 0
+        )
         return _upsert_or_delete_order_item(
             order,
             drink_id,
             current_quantity + delta,
+            existing_qty=current_quantity,
         )
 
 

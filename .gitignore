@@ -17,3 +17,5 @@ staticfiles/
 
 local_settings.py
 .env
+*.mo
+*.min.css
