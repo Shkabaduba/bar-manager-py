@@ -233,17 +233,6 @@ class OrderForceCloseForm(forms.Form):
         widget=forms.HiddenInput,
     )
 
-    def clean_override_reason(self):
-        cleaned = _clean_required_text(
-            self.cleaned_data["override_reason"],
-            "Override reason",
-        )
-        if len(cleaned) < 3:
-            raise ValidationError(
-                "Override reason must be at least 3 characters."
-            )
-        return cleaned
-
 
 class StockMovementFilterForm(forms.Form):
     movement_type = forms.ChoiceField(

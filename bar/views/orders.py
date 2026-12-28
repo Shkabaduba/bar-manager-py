@@ -16,6 +16,12 @@ from django.views.decorators.http import require_POST
 
 from bar.forms import OrderCreateForm, OrderForceCloseForm
 from bar.middleware import get_client_ip
+from bar.policies import (
+    can_force_close,
+    can_modify_order_items,
+    can_pay_order,
+    is_order_mutable,
+)
 from bar.models import Drink, Order
 from bar.permissions import htmx_forbidden_response
 from bar.services.analytics import get_dashboard_snapshot
@@ -25,7 +31,6 @@ from bar.services.exceptions import (
     InsufficientStockError,
 )
 from bar.services.orders import (
-    FINAL_ORDER_STATUSES,
     add_order_item,
     cancel_order,
     close_and_pay_order,
@@ -114,28 +119,15 @@ def _build_order_pos_context(
     for drink in menu_drinks:
         drink.costing = menu_costing_map[drink.pk]
 
-    is_order_mutable = (
-        order.status not in FINAL_ORDER_STATUSES and not order.is_paid
-    )
-    can_modify_items = is_order_mutable and (
-        actor is None
-        or actor.can_manage_bar
-        or order.bartender_id in (None, actor.pk)
-    )
-    can_pay_order = is_order_mutable and (
-        actor is None
-        or actor.can_manage_bar
-        or order.bartender_id == actor.pk
-    )
     return {
         "order": order,
         "order_items": order_items,
         "order_total": order_total,
         "menu_drinks": menu_drinks,
         "menu_costing_map": menu_costing_map,
-        "is_order_mutable": is_order_mutable,
-        "can_modify_items": can_modify_items,
-        "can_pay_order": can_pay_order,
+        "is_order_mutable": is_order_mutable(order),
+        "can_modify_items": can_modify_order_items(actor, order),
+        "can_pay_order": can_pay_order(actor, order),
         "deficits": tuple(deficits) if deficits else (),
         "force_close_form": force_close_form
         or OrderForceCloseForm(initial={"expected_version": order.version}),
@@ -511,7 +503,7 @@ def order_pay(request, pk):
 
     override_reason = ""
     if force_override:
-        if not request.user.can_force_close:
+        if not can_force_close(request.user):
             raise PermissionDenied(
                 _(
                     "Only managers and owners can force-close orders "

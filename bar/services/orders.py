@@ -14,6 +14,14 @@ from bar.models import (
     OrderItem,
     StockMovement,
 )
+from bar.policies import (
+    FINAL_ORDER_STATUSES,
+    can_cancel_order,
+    can_force_close,
+    can_modify_order_items,
+    can_pay_order,
+    is_order_mutable,
+)
 from bar.services.cache import schedule_analytics_cache_invalidation
 from bar.services.costing import calculate_drink_unit_cost
 from bar.services.exceptions import (
@@ -27,18 +35,12 @@ from bar.services.exceptions import (
 from bar.services.money import FOUR_PLACES, TWO_PLACES, ZERO, quantize
 
 
-FINAL_ORDER_STATUSES = frozenset({
-    Order.Status.PAID,
-    Order.Status.CANCELLED,
-})
-
-
 def _lock_mutable_order(
     order_id: int,
     expected_version: int | None = None,
 ) -> Order:
     order = Order.objects.select_for_update().get(pk=order_id)
-    if order.status in FINAL_ORDER_STATUSES or order.is_paid:
+    if not is_order_mutable(order):
         raise OrderAlreadyClosedError(
             f"Order #{order.pk} is already {order.status.lower()}."
         )
@@ -100,11 +102,7 @@ def _validate_item_mutation_permissions(
     order: Order,
     actor: Staff | None,
 ) -> None:
-    if (
-        actor is not None
-        and not actor.can_manage_bar
-        and order.bartender_id not in (None, actor.pk)
-    ):
+    if not can_modify_order_items(actor, order):
         raise PermissionDenied(
             "You can only modify your own or unassigned orders."
         )
@@ -267,10 +265,7 @@ def cancel_order(
             order_id,
             expected_version=expected_version,
         )
-        if not actor.can_manage_bar and order.bartender_id not in (
-            None,
-            actor.pk,
-        ):
+        if not can_cancel_order(actor, order):
             raise PermissionDenied(
                 "You can only cancel your own or unassigned orders."
             )
@@ -303,13 +298,13 @@ def _validate_pay_permissions(
     force_override: bool,
     override_reason: str,
 ) -> str:
-    if not actor.can_manage_bar and order.bartender_id != actor.pk:
+    if not can_pay_order(actor, order):
         raise PermissionDenied(
             "Bartenders can only pay orders assigned to themselves."
         )
     clean_reason = override_reason.strip()
     if force_override:
-        if not actor.can_force_close:
+        if not can_force_close(actor):
             raise PermissionDenied(
                 "Only managers and owners can force-close orders "
                 "with deficits."
